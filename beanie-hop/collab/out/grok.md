@@ -56,7 +56,7 @@ ran-it: yes | no        (yes only if you actually executed the code or the tests
 ```markdown
 # Beanie Hop: project status
 
-**What it is:** an original voxel lane-hopping game for phone and desktop browsers. A chicken has to get across endless procedurally generated grass, roads, rivers and railways. The chicken's head is a real man's face from a photo, wearing his knit beanie. The face is the front of the 3D head cube, with a comb, beak and wattle attached to it.
+**What it is:** an original voxel lane-hopping game for phone and desktop browsers. A chicken has to get across endless procedurally generated grass, roads, rivers and railways. The chicken's head is a real person's head from a photo: a round 3D head with their face, skin, ears, and their real beanie or hair. The beak and wattle sit on the chin.
 
 **Lead developer:** Claude (Claude Code). The code lives in git, which is the single source of truth: repo `pixelgravity79/boom-2`, branch `ccr-436599e2-f8j3sd`, folder `beanie-hop/`.
 
@@ -96,23 +96,28 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 ## Playable now
 
 - **3D renderer:** Three.js r170, orthographic camera, shadows, edge-darkened playfield, instanced particles, adaptive quality. About 80 draw calls per frame.
-- **Chicken:** a classic blocky white voxel chicken (a tall body block, side wings, a stepped tail, orange legs and feet, a block comb, beak and wattle). Its head is the person's: a round 3D head with their face moulded onto the front and their beanie or hair wrapped over it.
+- **Chicken:** a classic blocky white voxel chicken (a tall body block, side wings, a stepped tail, orange legs and feet, a block beak and wattle). Its head is the person's: a round 3D head in their own skin colour with ears, their face moulded onto the front, and their real beanie or hair over it. There's no comb: real heads.
   - Animation: squash and stretch (a sub-stepped spring that is stable at any frame rate), hop lean, and it turns back to face the player.
   - Death animations: car (pancake, face up), train (launched), water (sinks), eagle (carried off).
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
-- **Characters:** three characters bought with corn: Beanie, Red Tee (hair and a cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
+- **Characters:** three characters bought with corn: Beanie, Red Tee (his real messy hair and cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
-- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`hat.edge` in the face meta). `beanie()` in `src/render/head.js` shapes it round the head: a soft dome a little taller than the head (the striped one slouches back), a thick folded cuff with a ledge, knit stitch bumps, and a brim that follows the real one. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
-- **Other heads:** hair shells, round curls and a cowlick.
+- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`cover.edge` in the face meta). `cover()` in `src/render/head.js`, style `knit`, shapes it round the head: a soft dome a little taller than the head (the striped one slouches back), a thick folded cuff with a ledge, knit stitch bumps, and a brim that follows the real one. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
+- **Real hair:** for people without a hat, `tools/make_face.py` builds a hair texture from many small patches of their real hair, blended (`hair_wrap.webp`, with uneven strand tips in its alpha). It keeps the photo's own colours and matches the hair's overall brightness. `cover()` in `src/render/head.js`, style `hair`, shapes it with some volume and messiness, meets the forehead along the real hairline, and keeps the photo's own fringe or parting on the front. Red Tee's is cut above the ears, with sideburns and a few stray cowlick strands. Curls' falls past her shoulders, fuller toward the ends, with curly locks (`ringlets()`) in her hair's colours.
+- **Real heads:** every head is their own skin colour (sampled from the photo) with ears. Darker photos get a little extra light so every face reads equally well.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.
 - **Tests:**
   - `tests/progress.test.js`: 18 shop, achievement and save tests.
-  - `tests/render.test.js`: 9 tests, including that every face sits on its round head, hair leaves the face open, and each beanie hugs the head and stops at the real brim above the eyes.
+  - `tests/render.test.js`: 9 tests, including:
+    - every face sits on its round head;
+    - each beanie hugs the head and stops at the real brim above the eyes;
+    - short hair is cut above the ears;
+    - long curls fall past the head but never in front of the face.
   - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 

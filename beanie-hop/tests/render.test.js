@@ -1,7 +1,7 @@
 // Render-side unit tests that don't need WebGL. Run: node tests/render.test.js
 import { springStep } from '../src/render/spring.js';
 import { decodeDepth, sampleDepth } from '../src/render/relief.js';
-import { roundHead, capShell, beanie, frontZ, capAngle } from '../src/render/head.js';
+import { roundHead, cover, ringlets, frontZ, capAngle } from '../src/render/head.js';
 import * as THREE from 'three';
 import fs from 'node:fs';
 let pass = 0, fail = 0;
@@ -78,46 +78,38 @@ test('every face is moulded onto the round head: never behind it, flush at the e
     assert(nose.z > frontZ(a, b, c, nose.x, nose.y) + 0.02, f + ': the nose should stand out from the head');
   }
 });
-test('hair covers the top and back but leaves the face open', () => {
-  const angleFromFront = (x, z) => Math.abs(Math.atan2(x, z));
-  for (const gap of [1.75, 1.9]) {
-    const shell = capShell(0.38, 0.46, 0.34, 0.5, new THREE.MeshBasicMaterial(), { gap }).geometry.attributes.position;
-    let back = false;
-    for (let i = 0; i < shell.count; i++) {
-      const x = shell.getX(i), z = shell.getZ(i);
-      if (Math.hypot(x, z) > 1e-6) assert(angleFromFront(x, z) >= gap / 2 - 1e-6, `gap ${gap}: vertex ${i} covers the face`);
-      if (z < -0.3) back = true;
-    }
-    assert(back, 'the shell should wrap round the back of the head');
+const byFile = Object.fromEntries(metas);
+const knitMetas = [['face_meta.json', byFile['face_meta.json']], ['pompom_face_meta.json', byFile['pompom_face_meta.json']]];
+const a = 0.36, b = 0.42, c = 0.33;
+const eyeLine = (m) => (0.5 - Math.min(m.eyeL[1], m.eyeR[1])) * 2 * b;
+test('every character knows their skin colour and where their hat or hair meets the forehead', () => {
+  for (const [f, m] of metas) {
+    assert(m.skin && m.skin.length === 3 && m.skin.every((v) => v > 0.15 && v < 0.95), f + ': skin colour');
+    const e = m.cover && m.cover.edge, eyes = Math.min(m.eyeL[1], m.eyeR[1]);
+    assert(e && e.length === 33 && e.every((v) => v > 0.1 && v < eyes), f + ': the hairline / brim should run above the eyes all the way across');
+    assert(e[16] < eyes - 0.08, f + ': in the middle it should sit well above the eyes');
   }
 });
-const knitMetas = metas.filter(([, m]) => m.hat);
-test('both beanie characters know where their real hat meets the forehead', () => {
-  assert(knitMetas.length === 2, 'expected the Beanie and Pom-Pom photos to carry a brim line');
-  for (const [f, m] of knitMetas) {
-    const e = m.hat.edge, eyes = Math.min(m.eyeL[1], m.eyeR[1]);
-    assert(e.length === 33 && e.every((v) => v > 0.1 && v < eyes), f + ': brim should run above the eyes all the way across');
-    assert(e[16] < eyes - 0.08, f + ': the brim in the middle should sit well above the eyes');
+const checkCover = (f, m, mesh, { allowBelow = false } = {}) => {
+  const P = mesh.geometry.attributes.position, eyeY = eyeLine(m);
+  let back = false, below = false;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    assert(Number.isFinite(x + y + z), `${f}: bad vertex ${i}`);
+    const r = Math.sqrt((x / a) ** 2 + (y / b) ** 2 + (z / c) ** 2);
+    assert(r > 0.97, `${f}: vertex ${i} sinks into the head`);
+    if (z > 0.15 && Math.abs(x) < 0.15) assert(y > eyeY + 0.03, `${f}: comes down over the eyes (${y.toFixed(3)} vs eyes ${eyeY.toFixed(3)})`);
+    if (z < -0.25 && y < 0) back = true;
+    if (y < -b) below = true;
   }
-});
+  assert(back, f + ': should come down the back of the head');
+  assert(below === allowBelow, f + (allowBelow ? ': long hair should fall below the head' : ': should not hang below the head'));
+};
 test('a beanie hugs the head, covers the crown and back, and stops at the real brim above the eyes', () => {
-  const a = 0.36, b = 0.42, c = 0.33;
   for (const [f, m] of knitMetas) {
     for (const [cuff, slouch] of [[0.3, 0.05], [0.42, 0]]) {
-      const hat = beanie({ a, b, c, edge: m.hat.edge, cuff, slouch, cutout: new THREE.Texture() });
-      const P = hat.hat.geometry.attributes.position;
-      const eyeY = (0.5 - Math.min(m.eyeL[1], m.eyeR[1])) * 2 * b;
-      let back = false, maxOff = 0;
-      for (let i = 0; i < P.count; i++) {
-        const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-        const r = Math.sqrt((x / a) ** 2 + (y / b) ** 2 + (z / c) ** 2);
-        assert(r > 0.97, `${f}: hat vertex ${i} sinks into the head`);
-        maxOff = Math.max(maxOff, r);
-        if (z > 0.15 && Math.abs(x) < 0.15) assert(y > eyeY + 0.03, `${f}: the hat comes down over the eyes (${y.toFixed(3)} vs eyes ${eyeY.toFixed(3)})`);
-        if (z < -0.25 && y < 0) back = true;
-      }
-      assert(back, f + ': the hat should come down the back of the head');
-      assert(maxOff < 1.4, f + ': the hat stands too far off the head');
+      const hat = cover({ style: 'knit', a, b, c, edge: m.cover.edge, cuff, slouch, cutout: new THREE.Texture() });
+      checkCover(f, m, hat.mesh);
       assert(hat.crownY > b + 0.02 && hat.crownY < b + 0.15, f + ': the crown should sit a little above the head: ' + hat.crownY.toFixed(3));
       const front = hat.group.children[1];
       assert(front && front.geometry.attributes.position.count > 100, f + ': the photo of the hat front should be on the knit');
@@ -125,6 +117,27 @@ test('a beanie hugs the head, covers the crown and back, and stops at the real b
       for (let i = 0; i < A.count; i++) assert(A.getW(i) >= 0 && A.getW(i) <= 1, 'fade out of range');
     }
   }
+});
+test('short hair stays above the eyes and is cut above the ears; long curly hair falls past the head, not over the face', () => {
+  const rt = byFile['redtee_face_meta.json'], cu = byFile['curls_face_meta.json'];
+  const short = cover({ style: 'hair', a, b, c, edge: rt.cover.edge, backFrac: 0.76, sideFrac: 0.5, thick: 0.035, mess: 0.018 });
+  checkCover('redtee', rt, short.mesh);
+  const P = short.mesh.geometry.attributes.position, earY = (0.5 - (rt.eyeL[1] + rt.nose[1]) / 2) * 2 * b;
+  for (let i = 0; i < P.count; i++) {
+    if (Math.abs(P.getX(i)) > 0.3 && Math.abs(P.getZ(i) + 0.03) < 0.04) assert(P.getY(i) > earY, 'the hair covers the ear');   // the ear sits at z = -0.03 (chicken.js); sideburns in front of it are fine
+  }
+  const long = cover({ style: 'hair', a, b, c, edge: cu.cover.edge, backFrac: 0.8, thick: 0.065, mess: 0.04, flare: 0.12, hang: 0.38 });
+  checkCover('curls', cu, long.mesh, { allowBelow: true });
+  const R = ringlets({ a, b, c, colors: [0x40302a, 0x5a4535, 0x7a5f48], standOff: 0.1, reach: 0.48 });
+  const Q = R.geometry.attributes.position, eyeY = eyeLine(cu);
+  let low = Infinity;
+  for (let i = 0; i < Q.count; i++) {
+    const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i);
+    assert(Number.isFinite(x + y + z), 'bad ringlet vertex');
+    assert(!(z > 0.2 && Math.abs(x) < 0.22 && y < eyeY), 'a ringlet hangs in front of the face');
+    low = Math.min(low, y);
+  }
+  assert(low < -b, 'ringlets should fall past the head');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -6,7 +6,9 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
 
-**Round 3D heads:** no boxes. Every character, and the dog, has a smooth round head. The face from the photo is moulded around its front and stands out by the photo's own depth (nose, brow and cheeks). Hair and curls wrap the head as 3D shapes. The beanies are knitted from each real hat's own yarn colours and stripes, with a folded cuff, and keep the real hat's front (logo and all).
+**Real 3D heads:** no boxes. Every character, and the dog, has a smooth round head. Each person's head is their own skin colour, with ears. Their face from the photo is moulded around its front and stands out by the photo's own depth (nose, brow and cheeks).
+- **Beanies** are knitted from each real hat's own yarn colours and stripes, with a folded cuff, and keep the real hat's front (logo and all).
+- **Hair** is made from patches of their real hair and meets the forehead along the real hairline. Short hair is cut above the ears; long curly hair falls past the shoulders in curly locks.
 
 **Characters and achievements:**
 - Four characters: **Beanie** (the original), **Red Tee** (50 corn), **Pom-Pom** (100 corn) and **Curls**, a secret character unlocked by earning every achievement.
@@ -39,12 +41,12 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/sim/` | game rules and level generator: pure JS, deterministic, runs in Node |
 | `src/render/` | Three.js voxel renderer: models, chicken, lanes, particles, camera |
 | `src/main.js`, `src/ui.js`, `src/input.js`, `src/audio.js`, `src/storage.js` | game loop, menus/HUD, controls, synthesized sound, saving |
-| `src/render/head.js` | the round 3D head (an egg-shaped head with the face cut-out moulded onto its front), hair shells, and real knitted beanies |
+| `src/render/head.js` | the round 3D head (an egg-shaped head in their skin colour with the face cut-out moulded onto its front), and what covers it: a real knitted beanie or their real hair, plus curly ringlets |
 | `src/render/relief.js` | reads a face's depth map (how far each point of the face stands out) |
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | face and beanie textures made from the photo |
 | `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |
 | `tools/make_dog.py` | dog photo to the chaser's face cut-out, snout depth and fur (rembg) |
-| `tools/make_face.py` | photo to a soft-edged face cut-out, a depth map, hair textures, and for hats the real hat's yarn unwrapped and its brim line (MediaPipe landmarks and segmentation); `--prefix` and `--style knit` or `--style hair` per character |
+| `tools/make_face.py` | photo to a soft-edged face cut-out, a depth map, their skin colour, where their hat or hair meets the forehead, and the hat's yarn or their hair as a texture (MediaPipe landmarks and segmentation); `--prefix` and `--style knit` or `--style hair` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
 | `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `collab.test.js`, `e2e.cjs` (browser) |

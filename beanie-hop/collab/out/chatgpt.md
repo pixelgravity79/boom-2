@@ -46,7 +46,7 @@ ran-it: yes | no        (yes only if you actually executed the code or the tests
 ```markdown
 # Beanie Hop: project status
 
-**What it is:** an original voxel lane-hopping game for phone and desktop browsers. A chicken has to get across endless procedurally generated grass, roads, rivers and railways. The chicken's head is a real man's face from a photo, wearing his knit beanie. The face is the front of the 3D head cube, with a comb, beak and wattle attached to it.
+**What it is:** an original voxel lane-hopping game for phone and desktop browsers. A chicken has to get across endless procedurally generated grass, roads, rivers and railways. The chicken's head is a real person's head from a photo: a round 3D head with their face, skin, ears, and their real beanie or hair. The beak and wattle sit on the chin.
 
 **Lead developer:** Claude (Claude Code). The code lives in git, which is the single source of truth: repo `pixelgravity79/boom-2`, branch `ccr-436599e2-f8j3sd`, folder `beanie-hop/`.
 
@@ -86,23 +86,28 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 ## Playable now
 
 - **3D renderer:** Three.js r170, orthographic camera, shadows, edge-darkened playfield, instanced particles, adaptive quality. About 80 draw calls per frame.
-- **Chicken:** a classic blocky white voxel chicken (a tall body block, side wings, a stepped tail, orange legs and feet, a block comb, beak and wattle). Its head is the person's: a round 3D head with their face moulded onto the front and their beanie or hair wrapped over it.
+- **Chicken:** a classic blocky white voxel chicken (a tall body block, side wings, a stepped tail, orange legs and feet, a block beak and wattle). Its head is the person's: a round 3D head in their own skin colour with ears, their face moulded onto the front, and their real beanie or hair over it. There's no comb: real heads.
   - Animation: squash and stretch (a sub-stepped spring that is stable at any frame rate), hop lean, and it turns back to face the player.
   - Death animations: car (pancake, face up), train (launched), water (sinks), eagle (carried off).
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
-- **Characters:** three characters bought with corn: Beanie, Red Tee (hair and a cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
+- **Characters:** three characters bought with corn: Beanie, Red Tee (his real messy hair and cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
-- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`hat.edge` in the face meta). `beanie()` in `src/render/head.js` shapes it round the head: a soft dome a little taller than the head (the striped one slouches back), a thick folded cuff with a ledge, knit stitch bumps, and a brim that follows the real one. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
-- **Other heads:** hair shells, round curls and a cowlick.
+- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`cover.edge` in the face meta). `cover()` in `src/render/head.js`, style `knit`, shapes it round the head: a soft dome a little taller than the head (the striped one slouches back), a thick folded cuff with a ledge, knit stitch bumps, and a brim that follows the real one. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
+- **Real hair:** for people without a hat, `tools/make_face.py` builds a hair texture from many small patches of their real hair, blended (`hair_wrap.webp`, with uneven strand tips in its alpha). It keeps the photo's own colours and matches the hair's overall brightness. `cover()` in `src/render/head.js`, style `hair`, shapes it with some volume and messiness, meets the forehead along the real hairline, and keeps the photo's own fringe or parting on the front. Red Tee's is cut above the ears, with sideburns and a few stray cowlick strands. Curls' falls past her shoulders, fuller toward the ends, with curly locks (`ringlets()`) in her hair's colours.
+- **Real heads:** every head is their own skin colour (sampled from the photo) with ears. Darker photos get a little extra light so every face reads equally well.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.
 - **Tests:**
   - `tests/progress.test.js`: 18 shop, achievement and save tests.
-  - `tests/render.test.js`: 9 tests, including that every face sits on its round head, hair leaves the face open, and each beanie hugs the head and stops at the real brim above the eyes.
+  - `tests/render.test.js`: 9 tests, including:
+    - every face sits on its round head;
+    - each beanie hugs the head and stops at the real brim above the eyes;
+    - short hair is cut above the ears;
+    - long curls fall past the head but never in front of the face.
   - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
@@ -1287,15 +1292,15 @@ process.exit(fail ? 1 : 0);
 ```js
 // The hero: a blocky white chicken whose head is a real person's head from a photo, round and sculpted in 3D.
 // The body is the classic voxel chicken (a tall white block, little wings, a tail, orange legs). On top sits a
-// round head (src/render/head.js) with the person's face moulded onto its front; their beanie or hair wraps
-// it as real 3D shapes, and the chicken's comb, beak and wattle sit on it. Each character (src/characters.js)
-// picks the face, what covers the head (knit, hair, curls) and a topper (comb, cowlick, pom-pom).
+// round head (src/render/head.js) in their skin colour, with ears and their face moulded onto its front; their
+// real beanie or hair covers it, made from the same photo. The chicken's beak and wattle sit on the chin. Each
+// character (src/characters.js) picks the face and how their hat or hair sits.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
-import { roundHead, capShell, beanie } from './head.js';
+import { roundHead, cover, ringlets } from './head.js';
 
 const HEAD_A = 0.36, HEAD_B = 0.42, HEAD_C = 0.33;   // round head: half width, half height, half depth
 const SCALE = 1.1;
@@ -1314,27 +1319,27 @@ const boxMesh = (w, h, d, mat, x, y, z) => {   // bottom-centre at (x, y, z)
   m.castShadow = true;
   return m;
 };
-/** Many small spheres in two colours merged into one mesh (curls, pom-poms). */
-function blobs(list, colors) {
-  const parts = list.map(([x, y, z, r], i) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
-    g.translate(x, y, z);
-    const col = new THREE.Color(colors[i % 3 ? 0 : 1]);
-    const arr = new Float32Array(g.attributes.position.count * 3);
-    for (let k = 0; k < arr.length; k += 3) { arr[k] = col.r; arr[k + 1] = col.g; arr[k + 2] = col.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    return g;
-  });
-  return mergeGeometries(parts);
-}
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-/** The hair pattern for the round head, as a small canvas. */
-function capSource(img) {
-  const S = 128, cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  cv.getContext('2d').drawImage(img, 0, 0, S, S);
-  return cv;
+/** sRGB [r, g, b] in 0..1 (from face_meta.json) -> THREE.Color / CSS colour. */
+const srgb = (c) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
+const css = (c) => `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
+
+/** A few stray strands standing up from the crown, like the real cowlick in the photo. */
+function cowlick(color, top) {
+  const parts = [];
+  for (const [x, z, h, lean, curl] of [[-0.05, -0.02, 0.2, -0.5, 0.6], [-0.01, -0.06, 0.24, -0.25, -0.5], [0.04, -0.03, 0.17, 0.35, 0.7],
+    [0.0, 0.02, 0.14, 0.1, -0.8], [-0.08, -0.08, 0.13, -0.8, 0.4]]) {
+    const pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      pts.push(new THREE.Vector3(x + Math.sin(lean) * h * t + curl * 0.05 * t * t, top - 0.03 + Math.cos(lean) * h * t - 0.05 * t * t, z - 0.06 * t + curl * 0.03 * t * t));
+    }
+    parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.009, 4, false));
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), lambert({ color, emissive: color, emissiveIntensity: 0.2 }));
+  m.castShadow = true;
+  return m;
 }
 
 /** A yarn pom-pom: a dense ball of short strands in two colours, fluffed out in every direction. */
@@ -1370,20 +1375,12 @@ function pomPom(r, colors, seed = 3) {
   geo.computeVertexNormals();
   return geo;
 }
-const repeatTex = (cv, rx, ry) => {
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(rx, ry);
-  t.anisotropy = 4;
-  return t;
-};
-
 export class Chicken {
   /**
-   * char: { id, tex: { cutout, top (hair), knit (beanie) } (THREE.Textures), meta (face_meta.json),
-   *         look: { cover: 'knit' | 'hair', cuff (share of the hat that is folded cuff), slouch, topper: 'comb' | 'tuft' | 'pom',
- *                 hairColor, hairColor2, curls, pomColors } }
+   * char: { id, tex: { cutout, knit (beanie) or hair } (THREE.Textures), meta (face_meta.json),
+   *         look: { cover: 'knit' | 'hair', back / side (how far down the head it comes at the back / over the ears),
+ *                 cuff (share of a beanie that is folded cuff), slouch, thick, lift, mess, flare, curls (ringlets),
+ *                 topper: 'pom' | 'cowlick', pomColors } }
    */
   constructor(char) {
     const { tex, meta } = char;
@@ -1433,68 +1430,66 @@ export class Chicken {
       this.wings.push({ pivot, s });
     }
 
-    // head: round, the person's face moulded onto its front
+    // head: round, in their own skin colour, with their face moulded onto its front
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
-    const knit = look.cover === 'knit';
-    const capFrac = look.curls ? 0.5 : look.cover === 'hair' ? 0.5 : 0;
+    const knit = look.cover === 'knit', hair = look.cover === 'hair';
+    const skin = meta && meta.skin ? meta.skin : [0.82, 0.66, 0.58];
+    const pal = meta && meta.palette ? meta.palette : [[0.2, 0.15, 0.1], [0.35, 0.25, 0.18], [0.55, 0.42, 0.3]];
     const A = HEAD_A, B = HEAD_B, Cc = HEAD_C;
-    const capCv = !knit && tex.top && tex.top.image ? capSource(tex.top.image) : null;
-    const H = roundHead({ a: A, b: B, c: Cc, cutout: tex.cutout, depth: meta && meta.depth, relief: RELIEF, capImg: capCv, capFrac, emissive: 0.24 });
+    const lum = 0.3 * skin[0] + 0.59 * skin[1] + 0.11 * skin[2];
+    const glow = 0.24 + 0.35 * Math.max(0, 0.55 - lum);   // darker photos get a little more light on the face
+    let under = null;   // under the hair the scalp is hair-coloured, so gaps between strands don't show skin
+    if (hair && typeof document !== 'undefined') {
+      under = document.createElement('canvas');
+      under.width = under.height = 4;
+      const g = under.getContext('2d');
+      g.fillStyle = css(pal[0]); g.fillRect(0, 0, 4, 4);
+    }
+    const backFrac = look.back || 0.56;
+    const H = roundHead({ a: A, b: B, c: Cc, cutout: tex.cutout, depth: meta && meta.depth, relief: RELIEF, emissive: glow,
+      featherColor: css(skin), baseEmissive: glow, capImg: under, capFrac: hair ? (look.side || backFrac) - 0.06 : 0 });
     this.head = new THREE.Group();
     this.head.position.set(0, HEAD_Y, HEAD_Z);
     H.group.position.y = B;
     this.head.add(H.group);
     this.faceMat = H.faceMat;
     this.face = H.face;
+    // ears, halfway between the eyes and the nose (under a beanie's cuff, or hidden in long hair)
+    if (!look.curls && meta && meta.eyeL) {
+      const v = (meta.eyeL[1] + meta.nose[1]) / 2 + (knit ? 0.06 : 0);
+      const earMat = lambert({ color: srgb(skin).multiplyScalar(0.93), emissive: srgb(skin), emissiveIntensity: glow * 0.85 });
+      for (const sgn of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), earMat);
+        ear.scale.set(0.032, 0.08, 0.056);
+        ear.position.set(sgn * (A - 0.006), B + (0.5 - v) * 2 * B, -0.03);
+        ear.rotation.y = sgn * 0.35;
+        this.head.add(ear);
+      }
+    }
     let top = 2 * B;
-    if (knit) {   // their real beanie: knitted from the photo's own yarn, with a folded cuff and their hat's front
-      const hat = beanie({ a: A, b: B, c: Cc, edge: meta && meta.hat && meta.hat.edge, cuff: look.cuff || 0.34,
-        lift: look.slouch ? 0.07 : 0.045, slouch: look.slouch || 0, knit: tex.knit, cutout: tex.cutout, emissive: 0.24 });
-      hat.group.position.y = B;
-      this.head.add(hat.group);
-      this.hat = hat.hat;
-      top = B + hat.crownY;
-    } else if (look.cover === 'hair' && capCv) {   // hair standing a little proud of the head
-      const shell = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 3, 1.5) }), { grow: 0.04, gap: look.curls ? 1.9 : 1.75 });
-      shell.position.y = B;
-      this.head.add(shell);
-      top = 2 * B + 0.035;
+    const edge = meta && meta.cover && meta.cover.edge;
+    if (knit || hair) {   // their real beanie or hair, made from the photo, meeting the forehead where the real one does
+      const C = cover({ style: knit ? 'knit' : 'hair', a: A, b: B, c: Cc, edge, tex: knit ? tex.knit : tex.hair, cutout: tex.cutout, emissive: glow,
+        cuff: look.cuff || 0.34, backFrac, sideFrac: look.side || null, slouch: look.slouch || 0,
+        thick: look.thick || 0.02, lift: look.lift ?? (look.slouch ? 0.07 : 0.045), mess: look.mess || 0, flare: look.flare || 0, hang: look.hang || 0 });
+      C.group.position.y = B;
+      this.head.add(C.group);
+      this.hat = C.mesh;
+      top = B + C.crownY;
     }
-    if (look.curls) {                      // round curls framing the face and falling to the shoulders
-      const list = [];
-      for (const s of [-1, 1]) {
-        for (const [y, z, r] of [[0.66, 0.06, 0.08], [0.62, -0.12, 0.09], [0.42, 0.08, 0.085], [0.38, -0.1, 0.1],
-          [0.16, 0.04, 0.09], [0.13, -0.14, 0.095], [-0.06, 0.0, 0.085], [-0.1, -0.16, 0.09]]) {
-          list.push([s * (A * Math.sqrt(Math.max(0.2, 1 - ((y * 2 * B - B) / B) ** 2)) + r * 0.3), y * 2 * B, z, r]);
-        }
-      }
-      for (const [x, y] of [[-0.24, 0.66], [0, 0.72], [0.24, 0.66], [-0.22, 0.4], [0.03, 0.42], [0.25, 0.38], [-0.15, 0.14], [0.14, 0.12]]) {
-        list.push([x, y * 2 * B, -(Cc * 0.85), 0.11]);
-      }
-      const curls = new THREE.Mesh(blobs(list, [look.hairColor || 0x6a4128, look.hairColor2 || 0x8e5a36]), vc);
-      curls.castShadow = true;
-      this.head.add(curls);
-      this.curlsMesh = curls;
+    if (look.curls) {   // long curly hair: ringlets falling past the shoulders
+      const r = ringlets({ a: A, b: B, c: Cc, colors: pal.map((c) => srgb(c)), standOff: (look.thick || 0.06) + (look.flare || 0) * 0.3, reach: (look.hang || 0.3) + 0.1, glow });
+      r.position.y = B;
+      this.head.add(r);
+      this.curlsMesh = r;
     }
-
-    // topper: the chicken's red comb (a block, like any good voxel chicken), a cowlick, or a pom-pom
     if (look.topper === 'pom') {
       const pom = new THREE.Mesh(pomPom(0.12, look.pomColors || [0xd9303c, 0xf4f1ec]), vc);
       pom.position.set(0, top + 0.07, -0.03);
       pom.castShadow = true;
       this.head.add(pom);
-    } else {
-      const zc = look.topper === 'tuft' ? -0.1 : 0.02;
-      this.head.add(boxMesh(0.13, 0.15, 0.26, red, 0, top - 0.05, zc));
-    }
-    if (look.topper === 'tuft') {
-      const hair = lambert({ color: look.hairColor || 0x3a2a1c });
-      for (const [x, h, rz, rx] of [[-0.06, 0.2, 0.35, 0.25], [-0.02, 0.26, 0.05, 0.3], [0.03, 0.18, -0.3, 0.2]]) {
-        const strand = new THREE.Mesh(new THREE.ConeGeometry(0.03, h, 6), hair);
-        strand.position.set(x, top + h * 0.4 - 0.04, 0.14);
-        strand.rotation.set(rx, 0, rz);
-        this.head.add(strand);
-      }
+    } else if (look.topper === 'cowlick') {
+      this.head.add(cowlick(srgb(pal[1]), top));
     }
     // beak + wattle: orange and red blocks on the chin of the moulded face
     const chin = meta && meta.chin ? meta.chin : [0.55, 0.9];
