@@ -10,35 +10,44 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import * as store from './storage.js';
-import headFront from '../assets/head_front.webp';
-import headSideL from '../assets/head_side_l.webp';
-import headSideR from '../assets/head_side_r.webp';
-import headBack from '../assets/head_back.webp';
-import headTop from '../assets/head_top.webp';
-import portrait from '../assets/portrait.webp';
-import faceMeta from '../assets/face_meta.json';
+import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize } from './progress.js';
+import { LOOKS } from './characters.js';
 
 const params = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 
-async function loadTextures() {
+async function loadCharacters() {
   const loader = new THREE.TextureLoader();
   const load = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
-  const [front, sideL, sideR, back, top] = await Promise.all([headFront, headSideL, headSideR, headBack, headTop].map(load));
-  return { front, sideL, sideR, back, top };
+  const chars = {};
+  for (const c of CHARACTERS) {
+    const L = LOOKS[c.id], tex = {};
+    await Promise.all(Object.entries(L.files).map(async ([k, url]) => { tex[k] = await load(url); }));
+    chars[c.id] = { id: c.id, tex, meta: L.meta, look: L.look, portrait: L.portrait };
+  }
+  return chars;
+}
+
+function mergeHot(save, hot) { // progress carried over a republish of the page
+  if (!hot || !hot.save || typeof hot.save !== 'object') return;
+  const h = sanitize(hot.save);
+  for (const k of ['best', 'games', 'hops', 'totalCorn']) save[k] = Math.max(save[k], h[k]);
+  for (const id of h.owned) if (!save.owned.includes(id)) save.owned.push(id);
+  for (const [k, v] of Object.entries(h.achievements)) if (!save.achievements[k]) save.achievements[k] = v;
+  if (h.games >= save.games) save.corn = h.corn;
 }
 
 async function start(hot = {}) {
   const canvas = document.getElementById('gl');
   const save = store.load();
-  if (hot && hot.save && typeof hot.save === 'object') { // carried over a republish of the page
-    for (const k of ['best', 'corn', 'games', 'hops']) if (Number.isFinite(hot.save[k])) save[k] = Math.max(save[k], hot.save[k]);
-  }
+  mergeHot(save, hot);
+  if (checkAchievements(save).length) store.save(save);   // players from before achievements get what they already earned
   const sound = new Sound();
   sound.sfxOn = save.sfx; sound.musicOn = save.music;
 
-  let renderer;
+  let renderer, chars;
   try {
-    renderer = new Renderer(canvas, { textures: await loadTextures(), meta: faceMeta });
+    chars = await loadCharacters();
+    renderer = new Renderer(canvas, { character: chars[save.selected] });
   } catch (err) {
     document.getElementById('loading').textContent = 'This browser could not start 3D graphics (WebGL).';
     throw err;
@@ -46,6 +55,7 @@ async function start(hot = {}) {
 
   let game = null, mode = 'title', acc = 0, last = performance.now(), deathShownAt = 0, overTimer = 0;
   let newBestShown = false, runStartBest = save.best, autopilot = params.has('autopilot'), timeScale = 1;
+  let run = newRun(), runStartT = 0, runUnlocked = [];
   const trainActive = new Map();
 
   const ui = new UI({
@@ -56,19 +66,54 @@ async function start(hot = {}) {
     home: () => { newGame(false); },
     toggleSfx: () => { save.sfx = !save.sfx; sound.setSfx(save.sfx); store.save(save); ui.setToggles(save.sfx, save.music); },
     toggleMusic: () => { save.music = !save.music; sound.setMusic(save.music); store.save(save); ui.setToggles(save.sfx, save.music); },
+    openShop: () => { mode = 'shop'; ui.shop(save, chars); },
+    openTrophies: () => { mode = 'trophies'; ui.trophies(save, ACHIEVEMENTS); },
+    closeOverlay: () => { mode = 'title'; ui.title(save, ACHIEVEMENTS.length); },
+    buy: (id) => {
+      if (!buy(save, id)) return;
+      wear(id);
+      sound.best();
+      ui.toast(characterInfo(id).name.toUpperCase() + '!');
+      announce(checkAchievements(save));
+      store.save(save);
+      ui.shop(save, chars);
+    },
+    select: (id) => { if (select(save, id)) { wear(id); store.save(save); ui.shop(save, chars); } },
   });
-  ui.setPortrait(portrait);
   ui.setToggles(save.sfx, save.music);
+
+  function wear(id) {
+    renderer.setCharacter(chars[id]);
+    ui.setPortrait(chars[id].portrait);
+  }
+  wear(save.selected);
+
+  // achievements: small banner during play, listed again on the game-over card
+  function announce(list) {
+    for (const a of list) {
+      runUnlocked.push(a);
+      ui.banner(a.name, '+' + a.reward + ' corn');
+      sound.coin();
+    }
+    if (list.length) store.save(save);
+  }
 
   function newGame(play) {
     game = new Game(params.has('seed') ? +params.get('seed') : randomSeed());
     renderer.reset(game);
     acc = 0; newBestShown = false; runStartBest = save.best; overTimer = 0;
+    run = newRun(); runUnlocked = [];
     trainActive.clear();
     sound.setBell(false);
     ui.danger(false);
-    if (play) { mode = 'play'; ui.show('play'); ui.hud(0, save.best, 0); }
-    else { mode = 'title'; ui.title(save); }
+    if (play) beginPlay();
+    else { mode = 'title'; ui.title(save, ACHIEVEMENTS.length); }
+  }
+
+  function beginPlay() {
+    mode = 'play'; ui.show('play'); ui.hud(0, save.best, 0);
+    runStartT = game.t;
+    if (!save.seenHelp) { save.seenHelp = true; store.save(save); }
   }
 
   function pause() {
@@ -86,11 +131,12 @@ async function start(hot = {}) {
     release: () => renderer.chicken.release(),
     move: (dir) => {
       sound.unlock();
-      if (mode === 'title') { mode = 'play'; ui.show('play'); ui.hud(0, save.best, 0); if (!save.seenHelp) { save.seenHelp = true; store.save(save); } }
+      if (mode === 'title') beginPlay();
       if (mode === 'play') game.input(dir);
       else if (mode === 'over' && performance.now() - deathShownAt > 700) newGame(true);
     },
     key: (code) => {
+      if (mode === 'shop' || mode === 'trophies') { if (code === 'Escape') ui.h.closeOverlay(); return true; }
       if (code === 'Escape' || code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'over') { sound.unlock(); newGame(true); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'pause') { resume(); return true; }
@@ -106,18 +152,28 @@ async function start(hot = {}) {
 
   function handleEvents() {
     const events = game.drainEvents();
+    let changed = false;
     for (const e of events) {
-      if (mode === 'play' || mode === 'over') {
-        if (e.type === 'hop') sound.hop();
-        else if (e.type === 'land') sound.land(e.lane);
-        else if (e.type === 'bump') sound.bump();
-        else if (e.type === 'coin') sound.coin();
-        else if (e.type === 'score' && !newBestShown && runStartBest > 0 && e.score > runStartBest) { newBestShown = true; ui.toast('NEW BEST!'); sound.best(); }
-        else if (e.type === 'eagleWarn') { ui.danger(true); sound.eagleWarn(); }
-        else if (e.type === 'eagleWarnEnd') ui.danger(false);
-        else if (e.type === 'death') { ui.danger(false); onDeath(e.kind); }
-      }
+      if (mode !== 'play' && mode !== 'over' && mode !== 'over-wait') continue;
+      if (e.type === 'hop') sound.hop();
+      else if (e.type === 'land') {
+        sound.land(e.lane);
+        if (e.onLog) run.logs++;
+        else if (e.pad) run.pads++;
+        if (e.lane === 'rail') run.rails++;
+        changed = true;
+      } else if (e.type === 'bump') sound.bump();
+      else if (e.type === 'coin') { sound.coin(); run.corn = game.corn; changed = true; }
+      else if (e.type === 'score') {
+        run.score = e.score;
+        if (e.score >= 30 && game.t - runStartT <= 20) run.fast30 = true;
+        if (!newBestShown && runStartBest > 0 && e.score > runStartBest) { newBestShown = true; ui.toast('NEW BEST!'); sound.best(); }
+        changed = true;
+      } else if (e.type === 'eagleWarn') { ui.danger(true); sound.eagleWarn(); }
+      else if (e.type === 'eagleWarnEnd') ui.danger(false);
+      else if (e.type === 'death') { ui.danger(false); onDeath(e.kind); }
     }
+    if (changed && mode === 'play') announce(checkAchievements(save, run));
     renderer.effects(game, events);
   }
 
@@ -129,15 +185,17 @@ async function start(hot = {}) {
     if (navigator.vibrate) { try { navigator.vibrate(kind === 'train' ? [60, 40, 90] : 70); } catch { /* not allowed */ } }
     sound.setBell(false);
     const newBest = game.score > save.best;
-    save.best = Math.max(save.best, game.score);
-    save.corn += game.corn;
-    save.games++;
+    run.death = kind;
+    run.score = game.score;
+    run.corn = game.corn;
+    finishRun(save, run);
     save.hops += game.hops;
+    const late = checkAchievements(save, run);
+    for (const a of late) runUnlocked.push(a);
     store.save(save);
     overTimer = kind === 'eagle' ? 1.6 : kind === 'train' ? 1.1 : 0.85;
     mode = 'over-wait';
-    const info = { kind, score: game.score, best: save.best, newBest: newBest && game.score > 0, corn: game.corn };
-    ui.pendingOver = info;
+    ui.pendingOver = { kind, score: game.score, best: save.best, newBest: newBest && game.score > 0, corn: game.corn, unlocked: runUnlocked.slice(), bank: save.corn };
   }
 
   // background sounds tied to the world: crossing bells and passing trains near the chicken
@@ -196,7 +254,8 @@ async function start(hot = {}) {
       if (overTimer <= 0) { mode = 'over'; deathShownAt = performance.now(); ui.gameOver(ui.pendingOver); sound.gameOver(); }
     }
     sound.tempo = 1 + Math.min(0.35, game.score / 400);
-    renderer.render(game, t, dt, mode === 'title' ? 'title' : mode === 'play' ? 'play' : 'over', now / 1000);
+    const view = mode === 'play' ? 'play' : mode === 'over' || mode === 'over-wait' ? 'over' : 'title';
+    renderer.render(game, t, dt, view, now / 1000);
     if (game.p.r % 25 === 0) game.prune();
     trackPerf(dt / timeScale);
   }
@@ -216,9 +275,9 @@ async function start(hot = {}) {
     autopilot: (on = true) => { autopilot = on; },
     timeScale: (s) => { timeScale = s; },
     restart: (seed) => { if (seed !== undefined) params.set('seed', seed); newGame(true); },
-    save: () => ({ ...save }),
+    save: () => JSON.parse(JSON.stringify(save)),
   };
-  try { window.claude?.hot?.snapshot?.(() => ({ save: { ...save } })); } catch { /* not hosted on claude.ai */ }
+  try { window.claude?.hot?.snapshot?.(() => ({ save: JSON.parse(JSON.stringify(save)) })); } catch { /* not hosted on claude.ai */ }
 }
 
 const boot = (data) => start(data || {});

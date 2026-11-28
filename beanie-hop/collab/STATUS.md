@@ -46,9 +46,12 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
-- **Build:** a single-file build, `dist/index.html`, of about 650 KB.
+- **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
+- **Achievements:** 20, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
+- **Build:** a single-file build, `dist/index.html`, of about 920 KB.
 - **Tests:**
-  - `tests/e2e.cjs`: 40 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning. All pass.
+  - `tests/progress.test.js`: 15 shop, achievement and save tests.
+  - `tests/e2e.cjs`: 52 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
 ## Key design decision to challenge

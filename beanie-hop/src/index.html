@@ -38,6 +38,10 @@
     <div class="title-bottom">
       <div class="play-hint"><span class="touch-only">TAP TO PLAY</span><span class="mouse-only">PRESS SPACE OR CLICK</span></div>
       <div class="controls"><span class="touch-only">Tap to hop toward you &middot; swipe to steer</span><span class="mouse-only">&darr; / S / Space hop &middot; &larr; &rarr; steer &middot; &uarr; back</span></div>
+      <div class="title-actions">
+        <button id="shop-btn" class="pill-btn ui"><span class="chick-ico"></span>CHARACTERS</button>
+        <button id="trophy-btn" class="pill-btn ui"><span class="trophy"></span>ACHIEVEMENTS <b id="trophy-count">0</b></button>
+      </div>
       <div class="title-row">
         <div class="chip"><span class="trophy"></span>BEST <b id="title-best">0</b></div>
         <div class="chip corn-chip"><span class="corn-icon"></span><b id="title-corn">0</b></div>
@@ -59,6 +63,23 @@
     </div>
   </div>
 
+  <div id="shop" class="screen dim hidden">
+    <div class="card panel">
+      <div class="panel-head"><h2>CHARACTERS</h2><div class="chip dark corn-chip"><span class="corn-icon"></span><b id="shop-corn">0</b></div></div>
+      <p class="panel-note">Collect corn on the road and earn it from achievements, then spend it here.</p>
+      <div id="shop-list" class="list"></div>
+      <button id="shop-done" class="big-btn ui">DONE</button>
+    </div>
+  </div>
+
+  <div id="trophies" class="screen dim hidden">
+    <div class="card panel">
+      <div class="panel-head"><h2>ACHIEVEMENTS</h2><div class="chip dark"><b id="ach-count">0</b></div></div>
+      <div id="ach-list" class="list"></div>
+      <button id="ach-done" class="big-btn ui">DONE</button>
+    </div>
+  </div>
+
   <div id="over" class="screen hidden">
     <div class="card over-card">
       <div id="over-title" class="over-title">SPLAT!</div>
@@ -69,12 +90,14 @@
         <div><div class="label">BEST</div><div id="over-best" class="val">0</div></div>
         <div><div class="label">CORN</div><div id="over-corn" class="val">+0</div></div>
       </div>
+      <div id="over-unlocked" class="unlocked hidden"></div>
       <button id="again-btn" class="big-btn ui">PLAY AGAIN</button>
       <button id="home-btn" class="text-btn ui">MENU</button>
     </div>
   </div>
 
   <div id="toast" class="toast"></div>
+  <div id="banner" class="banner" role="status"></div>
   <div id="fps" class="hidden"></div>
   <div id="loading">Loading&hellip;</div>
 </div>

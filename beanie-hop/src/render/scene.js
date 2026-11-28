@@ -81,7 +81,7 @@ export class Renderer {
     this.particles = new Particles();
     this.scene.add(this.particles.mesh);
 
-    this.chicken = new Chicken(assets.textures, assets.meta);
+    this.chicken = new Chicken(assets.character);
     this.scene.add(this.chicken.root);
 
     const ep = eagleParts();
@@ -294,4 +294,21 @@ export class Renderer {
   }
 
   hideEagle() { this.eagle.visible = false; }
+
+  /** Swap the hero model (shop). Textures are shared and kept; geometry and materials are freed. */
+  setCharacter(char) {
+    if (this.chicken && this.chicken.charId === char.id) return;
+    const old = this.chicken;
+    const next = new Chicken(char);
+    next.root.position.copy(old.root.position);
+    next.yaw = old.yaw;
+    this.scene.remove(old.root);
+    old.root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
+    });
+    this.chicken = next;
+    this.scene.add(next.root);
+  }
 }

@@ -184,7 +184,7 @@ export class World {
     }
     this.pathCol = to;
     lane.path = to;
-    if (row > C.START_SAFE_ROWS && R.chance(0.11)) {
+    if (row > C.START_SAFE_ROWS && R.chance(0.15)) {   // corn: the shop's currency
       const free = [];
       for (let x = C.COL_MIN; x <= C.COL_MAX; x++) if (!lane.blocked.has(x)) free.push(x);
       lane.coins.push(R.pick(free));

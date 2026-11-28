@@ -21,7 +21,7 @@ export class Input {
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     // iOS: stop double-tap zoom and rubber-banding on the game surface
     surface.addEventListener('touchstart', (e) => { if (!this.h.blocked(e.target)) e.preventDefault(); }, { passive: false });
-    surface.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    surface.addEventListener('touchmove', (e) => { if (!this.h.blocked(e.target)) e.preventDefault(); }, { passive: false }); // lists in menus still scroll
   }
 
   down(e) {

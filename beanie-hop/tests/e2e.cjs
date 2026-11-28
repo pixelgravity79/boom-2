@@ -138,6 +138,49 @@ const chickenOnScreen = (page) => page.evaluate(() => {
       await page.evaluate(() => BeanieHop.timeScale(1));
       assert(d.kind === 'eagle' && !d.danger, JSON.stringify(d));
     });
+    await check('achievements: reaching row 10 and dying unlock them, the game-over card lists them', async () => {
+      const s = await page.evaluate(() => BeanieHop.save());
+      assert(s.best < 10 || s.achievements.row10, 'row10 not unlocked with best ' + s.best);
+      const deaths = ['die_car', 'die_train', 'die_water', 'die_eagle'].filter((k) => s.achievements[k]);
+      assert(deaths.length >= 1, 'no death achievement: ' + JSON.stringify(s.achievements));
+    });
+    await check('shop: buying takes two taps, spends corn, swaps the chicken and survives a reload', async () => {
+      await page.evaluate(() => localStorage.setItem('beanie-hop:v1', JSON.stringify({ best: 5, corn: 120, totalCorn: 500, games: 3, achievements: { corn1: 1, corn100: 1 } })));
+      await page.reload();
+      await page.waitForFunction(() => window.BeanieHop && BeanieHop.mode === 'title', null, { timeout: 15000 });
+      await page.click('#shop-btn');
+      assert(await page.isVisible('#shop') && (await page.textContent('#shop-corn')) === '120', 'shop not open with 120 corn');
+      assert(await page.isDisabled('#shop-beanie'), 'original should be WEARING');
+      await page.click('#shop-redtee');
+      assert((await page.textContent('#shop-redtee')).includes('TAP TO BUY'), 'no confirm step');
+      assert((await page.evaluate(() => BeanieHop.save().corn)) === 120, 'spent on the first tap');
+      await page.click('#shop-redtee');
+      await page.waitForTimeout(300);
+      let st = await page.evaluate(() => ({ save: BeanieHop.save(), char: BeanieHop.renderer.chicken.charId }));
+      assert(st.save.owned.includes('redtee') && st.save.selected === 'redtee' && st.char === 'redtee', JSON.stringify(st));
+      assert(st.save.corn === 120 - 50 + 5 && st.save.achievements.shopper, 'corn ' + st.save.corn + ' (expected 75 incl. New Look +5)');
+      assert((await page.textContent('#shop-corn')) === String(st.save.corn), 'shop balance not refreshed');
+      assert(await page.isDisabled('#shop-pompom') && (await page.textContent('#shop-list')).includes('Need 25 more corn'), 'Pom-Pom (100) should be locked at 75 corn');
+      await page.click('#shop-done');
+      await page.reload();
+      await page.waitForFunction(() => window.BeanieHop && BeanieHop.mode === 'title', null, { timeout: 15000 });
+      st = await page.evaluate(() => ({ save: BeanieHop.save(), char: BeanieHop.renderer.chicken.charId }));
+      assert(st.char === 'redtee' && st.save.selected === 'redtee', 'selection lost on reload: ' + JSON.stringify(st));
+      await page.click('#shop-btn');
+      await page.click('#shop-beanie');
+      st = await page.evaluate(() => BeanieHop.renderer.chicken.charId);
+      assert(st === 'beanie', 'could not switch back: ' + st);
+      await page.click('#shop-done');
+    });
+    await check('achievements screen lists every achievement with progress', async () => {
+      await page.click('#trophy-btn');
+      assert(await page.isVisible('#trophies'), 'not open');
+      const n = await page.locator('#ach-list .row-item').count();
+      const done = await page.locator('#ach-list .row-item.done').count();
+      assert(n >= 18 && done >= 1, `rows ${n}, unlocked ${done}`);
+      await page.keyboard.press('Escape');
+      assert(await page.isVisible('#title'), 'Escape did not close');
+    });
     await check('draw calls stay modest', async () => {
       const calls = await page.evaluate(() => BeanieHop.renderer.gl.info.render.calls);
       assert(calls < 400, 'draw calls ' + calls);

@@ -6,6 +6,11 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
 
+**Characters and achievements:**
+- Three characters: **Beanie** (the original), **Red Tee** (50 corn) and **Pom-Pom** (100 corn), bought with corn in the Characters screen.
+- 20 achievements, each paying a corn bonus.
+- Progress is saved in the browser, and older saves are upgraded automatically.
+
 **Controls:**
 - Tap or swipe down hops toward you. Swipe left or right steps sideways, and swipe up hops back.
 - Keyboard: arrows or WASD, and Space hops. P or Esc pauses.
@@ -31,8 +36,9 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/sim/` | game rules and level generator: pure JS, deterministic, runs in Node |
 | `src/render/` | Three.js voxel renderer: models, chicken, lanes, particles, camera |
 | `src/main.js`, `src/ui.js`, `src/input.js`, `src/audio.js`, `src/storage.js` | game loop, menus/HUD, controls, synthesized sound, saving |
+| `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | face and beanie textures made from the photo |
-| `assets-src/hero-photo.webp` | the original photo |
-| `tools/make_face.py` | photo to head textures (MediaPipe landmarks and segmentation) |
+| `assets-src/*-photo.webp` | the original photos (Beanie, Red Tee, Pom-Pom) |
+| `tools/make_face.py` | photo to head textures (MediaPipe landmarks and segmentation); `--prefix` and `--style knit` or `--style hair` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
-| `tests/` | `sim.test.js` and `collab.test.js` |
+| `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `collab.test.js`, `e2e.cjs` (browser) |

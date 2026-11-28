@@ -93,9 +93,12 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
-- **Build:** a single-file build, `dist/index.html`, of about 650 KB.
+- **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
+- **Achievements:** 20, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
+- **Build:** a single-file build, `dist/index.html`, of about 920 KB.
 - **Tests:**
-  - `tests/e2e.cjs`: 40 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning. All pass.
+  - `tests/progress.test.js`: 15 shop, achievement and save tests.
+  - `tests/e2e.cjs`: 52 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
 ## Key design decision to challenge
@@ -121,6 +124,8 @@ The cost is that this is less conventional than hopping up the screen.
 
     pip install mediapipe scipy pillow numpy
     python tools/make_face.py photo.jpg --models /path/to/models --out assets
+    python tools/make_face.py teen.jpg --models M --out assets --prefix redtee_ --style hair
+    python tools/make_face.py hat.jpg  --models M --out assets --prefix pompom_ --style knit
 
 Needs MediaPipe's face_landmarker.task and selfie_multiclass_256x256.tflite in --models:
     https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
@@ -221,6 +226,21 @@ def knit(w, h, palette, seed, rows=None):
     return np.clip(img, 0, 1)
 
 
+def hair(w, h, palette, seed):
+    """Hair: soft vertical strands in the sampled hair colours, darker at the roots."""
+    rng = np.random.default_rng(seed)
+    pal = np.array(palette)
+    cols = rng.normal(0, 1, w // 4 + 1)
+    cols = np.convolve(cols, np.ones(3) / 3, mode='same')
+    strand = np.repeat(cols, 4)[:w]
+    yy = np.mgrid[0:h, 0:w][0] / h
+    base = pal[1][None, None] * (1 + 0.10 * strand[None, :, None])
+    hi = (strand > 0.9)[None, :, None] * (pal[2] - pal[1])[None, None] * 0.25
+    img = base + hi + rng.normal(0, 0.012, (h, w, 1))
+    img *= (0.88 + 0.12 * yy)[..., None]
+    return np.clip(img, 0, 1)
+
+
 def to_img(f, alpha=None):
     a = (np.clip(f, 0, 1) * 255 + 0.5).astype(np.uint8)
     if alpha is not None:
@@ -234,6 +254,8 @@ def main():
     ap.add_argument('--models', required=True)
     ap.add_argument('--out', default='assets')
     ap.add_argument('--debug', default=None)
+    ap.add_argument('--prefix', default='', help='output file prefix, e.g. redtee_')
+    ap.add_argument('--style', default='knit', choices=['knit', 'hair'], help='what covers the top and sides of the head')
     o = ap.parse_args()
     os.makedirs(o.out, exist_ok=True)
 
@@ -271,7 +293,7 @@ def main():
     hh = bottom_y - top_y
     ww = hh * FRONT_W / FRONT_H
     eyes_mid = (P[468, 0] + P[473, 0]) / 2
-    mid_x = eyes_mid + 0.12 * eye_d                 # centre on the face, not the beanie (3/4 view)
+    mid_x = eyes_mid + 0.28 * (P[1, 0] - eyes_mid)  # lean toward the nose: centres 3/4 views, no change for frontal ones
     box = (int(mid_x - ww / 2), int(top_y), int(mid_x + ww / 2), int(bottom_y))
 
     graded = grade(np.asarray(rot), keep)
@@ -286,13 +308,18 @@ def main():
     fe = fe * (1 - 0.22 * sh[..., None])
     cf = np.asarray(crop, np.float32) / 255
     front = cf * m[..., None] + fe * (1 - m[..., None])
-    to_img(front).save(os.path.join(o.out, 'head_front.webp'), quality=90, method=6)
+    front_cover = None   # filled in below once the hair / knit palette is known
+    out = lambda name: os.path.join(o.out, o.prefix + name)
+    pending_front = front
 
     # beanie palette from the graded beanie pixels (3 yarn colours: dark, mid, light)
     bp = graded[ndi.binary_erosion(beanie, iterations=25) & (np.random.default_rng(0).random(beanie.shape) < 0.05)]
     lum = bp.mean(-1)
     q = np.percentile(lum, [25, 60, 90])
     pal = [bp[np.abs(lum - qi) < 0.05].mean(0).tolist() for qi in q]
+    if o.style == 'hair':  # graded dark hair drifts grey-green; pull it back to the warm brown seen in the photo
+        warm = np.array([1.22, 1.0, 0.8])
+        pal = [np.clip(np.array(c) * warm * 1.1, 0, 1).tolist() for c in pal]
     stripe_dark = (np.array(pal[0]) * 0.75).tolist()
     stripe_light = [0.92, 0.89, 0.83]
 
@@ -306,7 +333,7 @@ def main():
 
     def side(f_front, f_back, seed):
         fe2 = feathers(SIDE, SIDE, seed)
-        kn = knit(SIDE, SIDE, pal, seed + 1)
+        kn = knit(SIDE, SIDE, pal, seed + 1) if o.style == 'knit' else hair(SIDE, SIDE, pal, seed + 1)
         yy, xx = np.mgrid[0:SIDE, 0:SIDE] / SIDE
         line = f_front + (f_back - f_front) * xx
         wob = 0.012 * np.sin(xx * 40)
@@ -317,11 +344,29 @@ def main():
         return out * (1 - rim[..., None])
 
     # side textures are mapped so u runs back->front on the left face and front->back on the right face
-    to_img(side(fl, 0.42, 11)[:, ::-1]).save(os.path.join(o.out, 'head_side_l.webp'), quality=88)
-    to_img(side(fr, 0.42, 13)).save(os.path.join(o.out, 'head_side_r.webp'), quality=88)
-    to_img(side(0.42, 0.42, 17)).save(os.path.join(o.out, 'head_back.webp'), quality=88)
-    top = knit(SIDE, SIDE, pal, 19, rows=[(0, 40, stripe_dark), (40, 56, stripe_light), (200, 216, stripe_light), (216, 256, stripe_dark)])
-    to_img(top).save(os.path.join(o.out, 'head_top.webp'), quality=88)
+    # above the hair / hat in the photo, the front of the head is the same hair / knit as the top, not feathers
+    cover = knit(FRONT_W, FRONT_H, pal, 23) if o.style == 'knit' else hair(FRONT_W, FRONT_H, pal, 23)
+    above = np.zeros((FRONT_H, FRONT_W), np.float32)
+    rows = np.arange(FRONT_H)[:, None]
+    has = m > 0.5
+    first = np.where(has.any(0), has.argmax(0), int(FRONT_H * 0.35))
+    first = np.minimum(first, int(FRONT_H * 0.55))
+    first = np.round(np.convolve(np.pad(first.astype(np.float32), 6, mode='edge'), np.ones(13) / 13, mode='valid')).astype(int)
+    above[rows < first[None, :]] = 1
+    above = np.asarray(Image.fromarray((above * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.5)), np.float32) / 255
+    above = above * (1 - m)
+    front_final = pending_front * (1 - above[..., None]) + cover * above[..., None]
+    to_img(front_final).save(out('head_front.webp'), quality=90, method=6)
+    back_line = 0.42 if o.style == 'knit' else 0.5
+    to_img(side(fl, back_line, 11)[:, ::-1]).save(out('head_side_l.webp'), quality=88)
+    to_img(side(fr, back_line, 13)).save(out('head_side_r.webp'), quality=88)
+    to_img(side(back_line, back_line, 17)).save(out('head_back.webp'), quality=88)
+    if o.style == 'knit':
+        stripe_light = [min(1, v * 1.1) for v in pal[2]]
+        top = knit(SIDE, SIDE, pal, 19, rows=[(0, 40, stripe_dark), (40, 56, stripe_light), (200, 216, stripe_light), (216, 256, stripe_dark)])
+    else:
+        top = hair(SIDE, SIDE, pal, 19)
+    to_img(top).save(out('head_top.webp'), quality=88)
 
     # portrait cut-out for the UI
     pb = (box[0] - int(ww * 0.06), box[1] - int(hh * 0.18), box[2] + int(ww * 0.06), box[3] + int(hh * 0.02))
@@ -329,18 +374,18 @@ def main():
     pm = Image.fromarray((keep * 255).astype(np.uint8)).crop(pb).filter(ImageFilter.GaussianBlur(3))
     pc.putalpha(pm)
     pc.thumbnail((320, 320), Image.LANCZOS)
-    pc.save(os.path.join(o.out, 'portrait.webp'), quality=90, method=6)
+    pc.save(out('portrait.webp'), quality=90, method=6)
 
     def uv(p):
         return [round((p[0] - box[0]) / (box[2] - box[0]), 4), round((p[1] - box[1]) / (box[3] - box[1]), 4)]
     meta = {'chin': uv(P[152]), 'mouth': uv((P[13] + P[14]) / 2), 'nose': uv(P[1]), 'eyeL': uv(P[468]),
             'eyeR': uv(P[473]), 'beanieEdgeLeft': fl, 'beanieEdgeRight': fr,
             'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark]}
-    with open(os.path.join(o.out, 'face_meta.json'), 'w') as fh:
+    with open(out('face_meta.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
     print(json.dumps(meta))
     if o.debug:
-        to_img(graded).crop(box).resize((FRONT_W, FRONT_H)).save(os.path.join(o.debug, 'graded_crop.png'))
+        to_img(graded).crop(box).resize((FRONT_W, FRONT_H)).save(os.path.join(o.debug, o.prefix + 'graded_crop.png'))
 
 
 if __name__ == '__main__':
@@ -652,9 +697,11 @@ export const eagleParts = () => cached('eagle', () => {
 
 #### `src/render/chicken.js`
 ```js
-// The hero: a voxel chicken whose head is the man from the photo, beanie and all.
-// The face is the front of the head cube (generated by tools/make_face.py), the knit beanie wraps the
+// The hero: a voxel chicken whose head is a real person's face from a photo.
+// The face is the front of the head cube (generated by tools/make_face.py), their beanie or hair wraps the
 // top and sides, and the comb, beak and wattle are real geometry attached to that head.
+// Each character (src/characters.js) picks the textures, a body (feathers, a tee, a puffer jacket) and a
+// topper (comb, cowlick, pom-pom).
 import * as THREE from 'three';
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
@@ -674,9 +721,31 @@ const boxMesh = (w, h, d, mat, x, y, z) => {
 };
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
+function pufferTexture(hex) {
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 32;
+  const g = c.getContext('2d');
+  const base = new THREE.Color(hex);
+  g.fillStyle = '#' + base.getHexString(); g.fillRect(0, 0, 32, 32);
+  g.fillStyle = 'rgba(255,255,255,0.18)';
+  for (let y = 0; y < 32; y += 8) g.fillRect(0, y + 1, 32, 3);   // puffy highlight on each baffle
+  g.fillStyle = 'rgba(0,0,0,0.28)';
+  for (let y = 7; y < 32; y += 8) g.fillRect(0, y, 32, 1);       // stitch line
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+
 export class Chicken {
-  /** tex: { front, sideL, sideR, back, top } THREE.Textures; meta: face_meta.json */
-  constructor(tex, meta) {
+  /**
+   * char: { id, tex: { front, sideL, sideR, back, top } (THREE.Textures), meta (face_meta.json),
+   *         look: { body: 'feathers' | 'tee' | 'puffer', bodyColor, topper: 'comb' | 'tuft' | 'pom', hairColor, pomColors } }
+   */
+  constructor(char) {
+    const { tex, meta } = char;
+    const look = char.look || {};
+    this.charId = char.id;
     this.root = new THREE.Group();       // world position + facing
     this.pose = new THREE.Group();       // squash & stretch, death poses
     this.root.add(this.pose);
@@ -684,7 +753,11 @@ export class Chicken {
     const white = lambert({ color: PAL.white });
     const orange = lambert({ color: PAL.orange });
     const red = lambert({ color: PAL.red });
-    this.mats = { white, orange, red };
+    const bodyMat = look.body === 'tee' ? lambert({ color: look.bodyColor || 0xd8262e })
+      : look.body === 'puffer' ? lambert({ map: pufferTexture(look.bodyColor || 0x8b9099) })
+      : white;
+    const wingMat = look.body === 'puffer' ? bodyMat : white;   // puffer sleeves; a tee leaves the feathery wings out
+    this.mats = { white, orange, red, body: bodyMat };
 
     // legs + feet
     this.legs = [];
@@ -697,7 +770,8 @@ export class Chicken {
       this.legs.push(leg);
     }
     // body, tail, wings
-    this.body = boxMesh(BODY_W, BODY_H, BODY_D, white, 0, LEG_H, -0.04);
+    this.body = boxMesh(BODY_W, BODY_H, BODY_D, bodyMat, 0, LEG_H, -0.04);
+    if (look.body === 'puffer') this.pose.add(boxMesh(0.3, 0.07, 0.1, lambert({ color: 0x2b2d33 }), 0, LEG_H + BODY_H - 0.04, 0.2)); // collar
     this.pose.add(this.body);
     const tail = boxMesh(0.3, 0.2, 0.12, white, 0, LEG_H + 0.24, -0.34);
     tail.rotation.x = -0.35;
@@ -707,7 +781,7 @@ export class Chicken {
     for (const s of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(s * (BODY_W / 2), LEG_H + BODY_H - 0.06, -0.06);
-      const w = boxMesh(0.07, 0.26, 0.34, white, s * 0.035, -0.26, 0);
+      const w = boxMesh(0.07, 0.26, 0.34, wingMat, s * 0.035, -0.26, 0);
       pivot.add(w);
       this.pose.add(pivot);
       this.wings.push({ pivot, s });
@@ -726,11 +800,27 @@ export class Chicken {
     this.head.add(headBox);
     this.faceMat = faceMat;
 
-    // comb poking out of the top of the beanie
+    // topper: the comb pokes out of the beanie; a cowlick sticks out of hair; a pom-pom sits on a bobble hat
     const combX = 0.02;
-    this.head.add(boxMesh(0.09, 0.1, 0.12, red, combX, HEAD_H, 0.1));
-    this.head.add(boxMesh(0.09, 0.15, 0.12, red, combX, HEAD_H, -0.02));
-    this.head.add(boxMesh(0.09, 0.09, 0.12, red, combX, HEAD_H, -0.14));
+    if (look.topper === 'pom') {
+      const [pc, pc2] = look.pomColors || [0xe8424b, 0xffffff];
+      this.head.add(boxMesh(0.24, 0.16, 0.24, lambert({ color: pc }), 0, HEAD_H, -0.02));
+      this.head.add(boxMesh(0.18, 0.06, 0.18, lambert({ color: pc }), 0, HEAD_H + 0.16, -0.02));
+      for (const [x, z] of [[-0.07, 0.06], [0.06, -0.08], [0.09, 0.07], [-0.08, -0.07]]) this.head.add(boxMesh(0.05, 0.05, 0.05, lambert({ color: pc2 }), x, HEAD_H + 0.12, z));
+    } else {
+      const back = look.topper === 'tuft' ? -0.08 : 0;
+      this.head.add(boxMesh(0.09, 0.1, 0.12, red, combX, HEAD_H, 0.1 + back));
+      this.head.add(boxMesh(0.09, 0.15, 0.12, red, combX, HEAD_H, -0.02 + back));
+      this.head.add(boxMesh(0.09, 0.09, 0.12, red, combX, HEAD_H, -0.14 + back));
+    }
+    if (look.topper === 'tuft') {
+      const hair = lambert({ color: look.hairColor || 0x3a2a1c });
+      for (const [x, h, rz, rx] of [[-0.06, 0.2, 0.35, 0.25], [-0.02, 0.26, 0.05, 0.3], [0.03, 0.18, -0.3, 0.2]]) {
+        const strand = boxMesh(0.05, h, 0.05, hair, x, HEAD_H - 0.02, 0.16);
+        strand.rotation.set(rx, 0, rz);
+        this.head.add(strand);
+      }
+    }
     // beak + wattle under the chin, lined up with the face in the photo
     const chinX = ((meta && meta.chin ? meta.chin[0] : 0.55) - 0.5) * HEAD_W;
     const chinY = HEAD_H * (1 - (meta && meta.chin ? meta.chin[1] : 0.9));
