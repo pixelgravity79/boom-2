@@ -46,7 +46,7 @@ export class Game {
       if (q[q.length - 1].dir === dir) return false;   // already buffered
       q[q.length - 1] = { dir, t: this.t };             // a correction replaces the stale last move
     } else q.push({ dir, t: this.t });
-    if (this.state === 'ready') { this.state = 'playing'; this.started = true; }
+    if (this.state === 'ready') { this.state = 'playing'; this.started = true; this.p.lastMoveT = this.t; } // the stand-still timer starts with the run
     return true;
   }
 
@@ -87,8 +87,12 @@ export class Game {
     this.cam += C.autoScroll(this.score) * dt;
     if (pr > this.cam) this.cam += (pr - this.cam) * (1 - Math.exp(-C.CAM_FOLLOW * dt));
     const behind = this.cam - pr;
-    if (!this.eagleWarn && behind > C.EAGLE_WARN_MARGIN) { this.eagleWarn = true; this.events.push({ type: 'eagleWarn' }); }
-    else if (this.eagleWarn && behind < C.EAGLE_WARN_MARGIN - 0.6) { this.eagleWarn = false; this.events.push({ type: 'eagleWarnEnd' }); }
+    // the dog comes if you stand still for IDLE_DOG seconds, or fall too far behind the pressure line
+    const idle = p.hop ? 0 : this.t - p.lastMoveT;
+    const chase = idle >= C.IDLE_DOG || behind > C.EAGLE_WARN_MARGIN;
+    const calm = idle < C.IDLE_DOG && behind < C.EAGLE_WARN_MARGIN - 0.6;
+    if (!this.eagleWarn && chase) { this.eagleWarn = true; this.events.push({ type: 'eagleWarn' }); }
+    else if (this.eagleWarn && calm) { this.eagleWarn = false; this.events.push({ type: 'eagleWarnEnd' }); }
     // the dog: sprints after you while the warning is on, falls back once you get going again
     if (this.eagleWarn) {
       if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;

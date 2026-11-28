@@ -23,6 +23,7 @@ export const INPUT_EXPIRE = 0.4;      // a buffered move older than this is drop
 // 'eagle' is the chaser. Since v4 it is drawn as the dog from the photo; the names stay so saves and tests keep working.
 export const EAGLE_MARGIN = 4.3;      // fall this many rows behind the pressure line and the eagle comes
 export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind, the dog comes after you (warning)
+export const IDLE_DOG = 6;            // seconds without a hop before the dog comes after you
 export const DOG_SPEED = 3.6;         // rows / second: the dog sprints
 export const DOG_START = 9.5;         // it appears this many rows behind you, just off the top of the screen
 export const DOG_POUNCE = 1.5;        // and pounces from this close

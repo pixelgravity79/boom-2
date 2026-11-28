@@ -357,6 +357,33 @@ test('the dog sprints: about 2 s after the warning it catches a chicken that sta
   assert(took > 1.5 && took < 3, 'caught ' + took.toFixed(2) + ' s after the warning');
   assert(g.death.dogR >= g.death.r - C.DOG_POUNCE - 0.05, 'pounced from too far: ' + (g.death.r - g.death.dogR).toFixed(2));
 });
+test('the dog comes after exactly 6 seconds without a hop', () => {
+  const g = custom({});
+  g.input('f');
+  let landT = null, warnT = null;
+  for (let i = 0; i < 120 * 12 && warnT === null; i++) {
+    g.step(C.DT);
+    for (const e of g.drainEvents()) { if (e.type === 'land') landT = g.t; if (e.type === 'eagleWarn') warnT = g.t; }
+  }
+  assert(landT !== null && warnT !== null, 'no warning');
+  assert(Math.abs(warnT - landT - C.IDLE_DOG) < 0.02, 'came after ' + (warnT - landT).toFixed(2) + ' s');
+});
+test('the timer only starts with the run (title-screen time does not count)', () => {
+  const g = custom({});
+  stepFor(g, 20);                 // sitting on the title screen: traffic moves, the clock runs
+  g.input('f');
+  stepFor(g, 1);
+  assert(g.state === 'playing' && !g.eagleWarn && g.dog === null, 'dog came straight away');
+});
+test('hopping every 2 s keeps the dog away (any hop resets the timer)', () => {
+  const g = custom({});
+  g.input('f');
+  for (let k = 0; k < 15; k++) {
+    stepFor(g, 2);
+    assert(g.state === 'playing' && !g.eagleWarn, 'dog came at ' + g.t.toFixed(1) + ' s');
+    g.input(k % 3 === 2 ? 'r' : 'f');
+  }
+});
 test('hopping on when the dog comes makes it fall back', () => {
   const g = custom({});
   g.input('f');
