@@ -47,13 +47,13 @@
         "src/render/voxel.js",
         "src/render/models.js",
         "src/render/chicken.js",
-        "src/render/head.js",
+        "src/render/photo.js",
         "src/render/lanes.js",
         "src/render/particles.js"
       ],
       "attach": [],
       "asks": [
-        "Face integration (no images this round, for privacy; work from the code): src/render/head.js builds a round, egg-shaped head (semi-axes 0.38 x 0.46 x 0.34) and moulds the face cut-out onto its front, lifted by the photo's depth map. chicken.js wraps a knitted dome and rolled cuff (or a hair shell, or curls) over it, open at the front, and adds a comb, a cone beak and a wattle on the chin. Will this read as one chicken's head rather than a picture stuck on a ball? Give specific changes (proportions, positions, shading, materials).",
+        "Face integration (no images this round, for privacy; work from the code): each character's head is a sharp, unlit photo cut-out of their real head (src/render/photo.js), hung from the chin on a blocky white chicken body and turned to face the camera every frame, with a block beak and wattle under the chin (chicken.js). Does a camera-facing photo head on a 3D voxel body read well from this game's camera, and does it hold up while hopping, turning and in the death poses? Give specific changes (size, placement, edge treatment, shading, shadow).",
         "tools/make_face.py: review the colour grade, mask feathering, contact shadow and crop maths. The face will be about 40 CSS pixels wide on a phone. What would keep the man recognisable at that size?",
         "Palette and models (models.js, lanes.js): does the world look cohesive and readable at a glance (cars vs logs vs trains vs safe grass)? Name the exact PAL colours or model sizes you would change.",
         "Animation: the hop, squash-and-stretch, wing flap, idle and death poses in chicken.js. What would make them feel better?",

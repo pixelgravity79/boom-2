@@ -1,9 +1,9 @@
-// The chaser: a round, shaggy dog with the real dog's face moulded onto the front of its head.
+// The chaser: a shaggy dog whose head is the real dog's photo (ears and all), always turned to face you.
 // It replaces the eagle: fall behind and it chases you, catch it and it pounces.
 // Local frame: faces +z (it runs toward the camera, after the chicken), feet at y = 0.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { roundHead } from './head.js';
+import { photoPlane, faceCamera } from './photo.js';
 
 const LEG = 0.3;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
@@ -21,8 +21,13 @@ const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
 };
 
 export class Dog {
-  /** tex: { cutout, fur } THREE.Textures; meta: { depth } from tools/make_dog.py (optional) */
-  constructor(tex, meta) {
+  /** Turn its photo to face the camera (call every frame, after the camera moves). */
+  faceCamera(camera) {
+    faceCamera(this.photoPivot, camera, this.head.rotation.z);
+  }
+
+  /** tex: { photo, fur } THREE.Textures (tools/make_dog.py) */
+  constructor(tex) {
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
     const furTex = tex.fur.clone();
     furTex.wrapS = furTex.wrapT = THREE.RepeatWrapping;
@@ -31,7 +36,6 @@ export class Dog {
     const fur = lambert({ map: furTex });
     const furDark = lambert({ map: furTex, color: 0xb8b8b8 });
     const white = lambert({ color: 0xf1eee8 });
-    const collar = lambert({ color: 0x1fa3d6 });
     this.root = new THREE.Group();
     this.body = new THREE.Group();          // bobs while running
     this.root.add(this.body);
@@ -53,32 +57,19 @@ export class Dog {
     this.tail.add(t);
     this.body.add(this.tail);
 
-    // head: round, the face moulded onto its front, fur all the way round
-    const A = 0.4, B = 0.32, C = 0.3;
-    const H = roundHead({ a: A, b: B, c: C, cutout: tex.cutout, depth: meta && meta.depth, relief: 0.5, capImg: tex.fur.image, capFrac: 1, emissive: 0.16 });
+    // head: the real dog's head, a sharp cut-out of the photo, turning to face you
+    const pw = 0.86, ph = pw * (tex.photo && tex.photo.image ? tex.photo.image.height / tex.photo.image.width : 0.88);
     this.head = new THREE.Group();
     this.head.position.set(0, LEG + 0.34, 0.42);
-    H.group.position.set(0, B, 0.1);
-    this.head.add(H.group);
-    this.faceMat = H.faceMat;
-    this.ears = [-1, 1].map((s) => {
-      const piv = new THREE.Group();
-      piv.position.set(s * 0.36, 0.5, 0.06);
-      const ear = ball(0.13, furDark, 0, -0.17, 0, 0.45, 1.5, 0.9);
-      ear.castShadow = true;
-      piv.add(ear);
-      this.head.add(piv);
-      return { piv, s };
-    });
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 8, 28), collar);
-    band.rotation.x = Math.PI / 2;
-    band.scale.set(1.15, 1, 1);
-    band.position.set(0, 0.0, 0.06);
-    this.head.add(band);
-    const mouth = H.surface(0.5, 0.86);
-    this.tongue = ball(0.06, lambert({ color: 0xf2778f }), mouth.x + 0.02, mouth.y + B - 0.04, mouth.z + 0.1, 1, 0.45, 1.3);
+    this.photoPivot = new THREE.Group();
+    this.photoPivot.position.set(0, -0.1, 0.06);
+    this.head.add(this.photoPivot);
+    this.photo = photoPlane(tex.photo, pw, ph);
+    this.photo.position.set(0, ph / 2, 0.08);
+    this.photoPivot.add(this.photo);
+    this.tongue = ball(0.06, lambert({ color: 0xf2778f }), -0.03, ph * 0.16, 0.16, 1, 0.45, 1.3);   // at its mouth in the photo
     this.tongue.visible = false;
-    this.head.add(this.tongue);
+    this.photoPivot.add(this.tongue);
     this.body.add(this.head);
     this.root.scale.setScalar(1.05);
     this.root.visible = false;
@@ -93,7 +84,6 @@ export class Dog {
     this.body.rotation.x = pitch + Math.sin(w * 2) * 0.04 * run;
     this.head.rotation.x = -pitch * 0.5 + Math.sin(w) * 0.05 * run;
     this.head.rotation.z = happy ? Math.sin(t * 6) * 0.12 : 0;
-    for (const e of this.ears) e.piv.rotation.z = e.s * (0.12 + Math.abs(Math.sin(w)) * 0.35 * run + (happy ? 0.15 : 0));
     this.tail.rotation.y = Math.sin(t * (happy ? 26 : 14)) * (happy ? 0.9 : 0.4);
     this.tongue.visible = happy;
   }

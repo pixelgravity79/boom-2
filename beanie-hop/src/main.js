@@ -14,8 +14,7 @@ import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, fin
 import { LOOKS } from './characters.js';
 import dogFur from '../assets/dog_fur.webp';
 import dogPortrait from '../assets/dog_portrait.webp';
-import dogMeta from '../assets/dog_face_meta.json';
-import dogCutout from '../assets/dog_cutout.webp';
+import dogPhoto from '../assets/dog_head_photo.webp';
 
 const params = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 
@@ -26,9 +25,9 @@ async function loadCharacters() {
   for (const c of CHARACTERS) {
     const L = LOOKS[c.id], tex = {};
     await Promise.all(Object.entries(L.files).map(async ([k, url]) => { tex[k] = await load(url); }));
-    chars[c.id] = { id: c.id, tex, meta: L.meta, look: L.look, portrait: L.portrait };
+    chars[c.id] = { id: c.id, tex, meta: L.meta, portrait: L.portrait };
   }
-  const dog = { cutout: await load(dogCutout), fur: await load(dogFur) };
+  const dog = { photo: await load(dogPhoto), fur: await load(dogFur) };
   return { chars, dog };
 }
 
@@ -53,7 +52,7 @@ async function start(hot = {}) {
   try {
     const loaded = await loadCharacters();
     chars = loaded.chars;
-    renderer = new Renderer(canvas, { character: chars[save.selected], dog: loaded.dog, dogMeta });
+    renderer = new Renderer(canvas, { character: chars[save.selected], dog: loaded.dog });
   } catch (err) {
     document.getElementById('loading').textContent = 'This browser could not start 3D graphics (WebGL).';
     throw err;

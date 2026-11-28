@@ -86,7 +86,7 @@ export class Renderer {
     this.scene.add(this.chicken.root);
 
     // the chaser (the sim still calls it the eagle): a dog that runs you down if you fall behind
-    this.dog = new Dog(assets.dog, assets.dogMeta);
+    this.dog = new Dog(assets.dog);
     this.scene.add(this.dog.root);
     this.dogState = { active: false, x: 0, z: 0 };
 
@@ -256,6 +256,8 @@ export class Renderer {
     this.mats.water[0].map.offset.x = (t * 0.01) % 1;
 
     this.particles.update(dt);
+    this.chicken.faceCamera(this.camera);   // the photo heads turn to face you
+    if (this.dog.root.visible) this.dog.faceCamera(this.camera);
     this.gl.render(this.scene, this.camera);
   }
 

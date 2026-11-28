@@ -1,14 +1,12 @@
 // Render-side unit tests that don't need WebGL. Run: node tests/render.test.js
 import { springStep } from '../src/render/spring.js';
-import { decodeDepth, sampleDepth } from '../src/render/relief.js';
-import { roundHead, cover, ringlets, frontZ, capAngle } from '../src/render/head.js';
 import * as THREE from 'three';
 import fs from 'node:fs';
 let pass = 0, fail = 0;
-const test = (n, f) => { try { f(); pass++; console.log('  ok   ' + n); } catch (e) { fail++; console.log('  FAIL ' + n + '\n       ' + e.message); } };
+const test = async (n, f) => { try { await f(); pass++; console.log('  ok   ' + n); } catch (e) { fail++; console.log('  FAIL ' + n + '\n       ' + e.message); } };
 const assert = (c, m) => { if (!c) throw new Error(m); };
 console.log('spring');
-test('stays stable and settles at any frame rate (10-240 fps), even with big kicks', () => {
+await test('stays stable and settles at any frame rate (10-240 fps), even with big kicks', () => {
   for (const fps of [10, 12, 17, 24, 30, 60, 120, 240]) {
     const s = { v: 1, vel: 0 };
     for (let f = 0; f < fps * 4; f++) {
@@ -20,7 +18,7 @@ test('stays stable and settles at any frame rate (10-240 fps), even with big kic
     assert(Math.abs(s.v - 1) < 0.01, `fps ${fps}: did not settle (${s.v})`);
   }
 });
-test('a long stall (tab switch) cannot blow it up', () => {
+await test('a long stall (tab switch) cannot blow it up', () => {
   const s = { v: 1.3, vel: 40 };
   springStep(s, 1, 380, 18, 5, 0.55, 1.45);        // only 0.1 s is simulated, and the clamp holds
   assert(Number.isFinite(s.v) && s.v >= 0.55 && s.v <= 1.45, 'v=' + s.v);
@@ -28,125 +26,52 @@ test('a long stall (tab switch) cannot blow it up', () => {
   springStep(t, 1, 380, 18, 1 / 60);
   assert(t.v === 1 && t.vel === 0, 'NaN not recovered');
 });
-console.log('3D faces');
-const metas = ['face_meta.json', 'redtee_face_meta.json', 'pompom_face_meta.json', 'curls_face_meta.json']
-  .map((f) => [f, JSON.parse(fs.readFileSync(new URL('../assets/' + f, import.meta.url)))]);
-test('every character has a depth map whose high ground is the nose, not the hair', () => {
+console.log('photo heads');
+const chars = ['', 'redtee_', 'pompom_', 'curls_'];
+const metas = chars.map((p) => [p || 'beanie_', JSON.parse(fs.readFileSync(new URL(`../assets/${p}face_meta.json`, import.meta.url)))]);
+/** Width, height and whether it has an alpha channel, from a .webp file's header. */
+function webpInfo(file) {
+  const b = fs.readFileSync(new URL('../assets/' + file, import.meta.url));
+  assert(b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP', file + ': not a webp');
+  const kind = b.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3), alpha: !!(b[20] & 0x10) };
+  if (kind === 'VP8L') { const v = b.readUInt32LE(21); return { w: 1 + (v & 0x3fff), h: 1 + ((v >> 14) & 0x3fff), alpha: !!((v >> 28) & 1) }; }
+  return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff, alpha: false };
+}
+await test('every head is a sharp, transparent cut-out of the real photo', () => {
+  for (const f of [...chars.map((p) => p + 'head_photo.webp'), 'dog_head_photo.webp']) {
+    const { w, h, alpha } = webpInfo(f);
+    assert(alpha, f + ': needs transparency around the head');
+    assert(h >= 500 && h <= 768 && w >= 300, `${f}: ${w}x${h} is not sharp enough (or too big)`);
+  }
+});
+await test('each face is mapped: eyes above the nose, above the mouth, above the chin; eyes level', () => {
   for (const [f, m] of metas) {
-    assert(m.depth && m.depth.data, f + ': no depth');
-    const D = decodeDepth(m.depth);
-    const peak = Math.max(...D.a);
-    const nose = sampleDepth(D, m.nose[0], m.nose[1]);
-    assert(nose > 0.55 * peak, `${f}: nose ${nose.toFixed(3)} vs peak ${peak.toFixed(3)}`);
-    assert(sampleDepth(D, 0.5, 0.03) < 0.05 * peak, f + ': the top of the head (hair/hat) should stay flat');
+    for (const k of ['eyeL', 'eyeR', 'nose', 'mouth', 'chin']) assert(m[k].every((v) => v >= 0 && v <= 1), `${f}: ${k} off the picture`);
+    assert(Math.abs(m.eyeL[1] - m.eyeR[1]) < 0.01, f + ': eyes should be level');
+    assert(m.eyeL[1] < m.nose[1] && m.nose[1] < m.mouth[1] && m.mouth[1] < m.chin[1], f + ': face upside down?');
+    assert(m.eyeD > 0.12 && m.eyeD < 0.35 && m.aspect > 0.4 && m.aspect < 1.4, f + ': odd proportions');
   }
 });
-test('faces meet the head flush at every edge', () => {
-  for (const [f, m] of [...metas, ['dog_face_meta.json', JSON.parse(fs.readFileSync(new URL('../assets/dog_face_meta.json', import.meta.url)))]]) {
-    const D = decodeDepth(m.depth);
-    for (let x = 0; x < D.w; x++) assert(D.a[x] === 0 && D.a[(D.h - 1) * D.w + x] === 0, f + ': top/bottom edge not flush');
-    for (let y = 0; y < D.h; y++) assert(D.a[y * D.w] === 0 && D.a[y * D.w + D.w - 1] === 0, f + ': side edge not flush');
+await test('the photo head always turns to face the camera, and lies face-up when run over', async () => {
+  const { Chicken } = await import('../src/render/chicken.js');
+  const ch = new Chicken({ id: 'beanie', tex: { photo: new THREE.Texture() }, meta: metas[0][1] });
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 200);
+  camera.position.set(-3, 12, 14); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  const camDir = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+  const normal = () => new THREE.Vector3(0, 0, 1).applyQuaternion(ch.photo.getWorldQuaternion(new THREE.Quaternion()));
+  for (const [yaw, tilt, lean] of [[0, 0, 0], [Math.PI / 2, 0.05, 0.16], [Math.PI, -0.05, 0.25], [-Math.PI / 2, 0, -0.3]]) {
+    ch.root.rotation.y = yaw; ch.head.rotation.z = tilt; ch.pose.rotation.x = lean; ch.root.updateMatrixWorld(true);
+    ch.faceCamera(camera);
+    assert(normal().dot(camDir) > 0.99, `facing ${yaw.toFixed(2)}: the photo turned away from the camera (${normal().dot(camDir).toFixed(3)})`);
   }
-});
-console.log('round heads');
-test('the head is an egg: deepest at the centre, meeting nothing at its outline', () => {
-  assert(Math.abs(frontZ(0.38, 0.46, 0.34, 0, 0) - 0.34) < 1e-9, 'centre');
-  assert(frontZ(0.38, 0.46, 0.34, 0.38, 0) === 0 && frontZ(0.38, 0.46, 0.34, 0, -0.5) === 0, 'outline / outside');
-  assert(Math.abs(frontZ(0.38, 0.46, 0.34, 0.2, 0.1) - frontZ(0.38, 0.46, 0.34, -0.2, -0.1)) < 1e-12, 'symmetric');
-  assert(capAngle(0) === 0 && Math.abs(capAngle(0.5) - Math.PI / 2) < 1e-12 && Math.abs(capAngle(1) - Math.PI) < 1e-12, 'cap angles');
-});
-test('every face is moulded onto the round head: never behind it, flush at the edges, surface() on the mesh', () => {
-  for (const [f, m] of metas) {
-    const a = 0.38, b = 0.46, c = 0.34, relief = 0.3;
-    const H = roundHead({ a, b, c, depth: m.depth, relief });
-    assert(roundHead({ a, b, c }).face.geometry.attributes.position.getZ(0) >= 0, 'a head without a depth map still works');
-    const pos = H.face.geometry.attributes.position, D = decodeDepth(m.depth);
-    assert(pos.count === D.w * D.h, f + ': one vertex per depth sample');
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), on = frontZ(a, b, c, x, y);
-      assert(z >= on && z <= on + D.a[i] * 2 * b * relief + 0.005, `${f}: vertex ${i} off the head`);
-    }
-    for (const [u, v] of [[0.5, 0.5], [m.nose[0], m.nose[1]], [0.3, 0.7]]) {
-      const p = H.surface(u, v);
-      const i = Math.round(v * (D.h - 1)) * D.w + Math.round(u * (D.w - 1));
-      if (Math.abs(u * (D.w - 1) - Math.round(u * (D.w - 1))) < 1e-9 && Math.abs(v * (D.h - 1) - Math.round(v * (D.h - 1))) < 1e-9) {
-        assert(Math.abs(p.z + 0.004 - pos.getZ(i)) < 1e-6, f + ': surface() disagrees with the mesh');
-      }
-      assert(p.z > 0.2, `${f}: the face at (${u}, ${v}) should stand on the front of the head`);
-    }
-    const nose = H.surface(m.nose[0], m.nose[1]);
-    assert(nose.z > frontZ(a, b, c, nose.x, nose.y) + 0.02, f + ': the nose should stand out from the head');
-  }
-});
-const byFile = Object.fromEntries(metas);
-const knitMetas = [['face_meta.json', byFile['face_meta.json']], ['pompom_face_meta.json', byFile['pompom_face_meta.json']]];
-const a = 0.29, b = 0.42, c = 0.37;   // the round head's size in chicken.js
-const eyeLine = (m) => (0.5 - Math.min(m.eyeL[1], m.eyeR[1])) * 2 * b;
-test('every character knows their skin colour and where their hat or hair meets the forehead', () => {
-  for (const [f, m] of metas) {
-    assert(m.skin && m.skin.length === 3 && m.skin.every((v) => v > 0.15 && v < 0.95), f + ': skin colour');
-    const e = m.cover && m.cover.edge, eyes = Math.min(m.eyeL[1], m.eyeR[1]);
-    assert(e && e.length === 33 && e.every((v) => v > 0.1 && v < eyes), f + ': the hairline / brim should run above the eyes all the way across');
-    assert(e[16] < eyes - 0.08, f + ': in the middle it should sit well above the eyes');
-  }
-});
-const checkCover = (f, m, mesh, { allowBelow = false } = {}) => {
-  const P = mesh.geometry.attributes.position, eyeY = eyeLine(m);
-  let back = false, below = false;
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-    assert(Number.isFinite(x + y + z), `${f}: bad vertex ${i}`);
-    const r = Math.sqrt((x / a) ** 2 + (y / b) ** 2 + (z / c) ** 2);
-    assert(r > 0.97, `${f}: vertex ${i} sinks into the head`);
-    if (z > 0.15 && Math.abs(x) < 0.15) assert(y > eyeY + 0.03, `${f}: comes down over the eyes (${y.toFixed(3)} vs eyes ${eyeY.toFixed(3)})`);
-    if (z < -0.25 && y < 0) back = true;
-    if (y < -b) below = true;
-  }
-  assert(back, f + ': should come down the back of the head');
-  assert(below === allowBelow, f + (allowBelow ? ': long hair should fall below the head' : ': should not hang below the head'));
-};
-test('a beanie is worn like a real one: hugging the head, down over the ears and to the nape, stopping at the real brim above the eyes', () => {
-  for (const [f, m] of knitMetas) {
-    for (const [cuff, slouch, lift] of [[0.3, 0.06, 0.035], [0.42, 0, 0.06]]) {
-      const hat = cover({ style: 'knit', a, b, c, edge: m.cover.edge, cuff, cuffAng: 0.5, backFrac: 0.72, sideFrac: 0.66, slouch, lift, cutout: new THREE.Texture() });
-      checkCover(f, m, hat.mesh);
-      // worn the way people wear one: down over the ears at the sides (where the ears would be) and to the nape
-      const P = hat.mesh.geometry.attributes.position, earY = (0.5 - (m.eyeL[1] + m.nose[1]) / 2) * 2 * b;
-      let overEars = false, nape = false;
-      for (let i = 0; i < P.count; i++) {
-        if (Math.abs(P.getX(i)) > a * 0.9 && Math.abs(P.getZ(i)) < 0.08 && P.getY(i) < earY - 0.04) overEars = true;
-        if (P.getZ(i) < -c * 0.8 && P.getY(i) < -0.12) nape = true;
-      }
-      assert(overEars, f + ': the beanie should come down over the ears');
-      assert(nape, f + ': the beanie should come down to the nape');
-      assert(hat.crownY > b + 0.02 && hat.crownY < b + 0.15, f + ': the crown should sit a little above the head: ' + hat.crownY.toFixed(3));
-      const front = hat.group.children[1];
-      assert(front && front.geometry.attributes.position.count > 100, f + ': the photo of the hat front should be on the knit');
-      const A = front.geometry.attributes.color;
-      for (let i = 0; i < A.count; i++) assert(A.getW(i) >= 0 && A.getW(i) <= 1, 'fade out of range');
-    }
-  }
-});
-test('short hair stays above the eyes and is cut above the ears; long curly hair falls past the head, not over the face', () => {
-  const rt = byFile['redtee_face_meta.json'], cu = byFile['curls_face_meta.json'];
-  const short = cover({ style: 'hair', a, b, c, edge: rt.cover.edge, backFrac: 0.76, sideFrac: 0.5, thick: 0.035, mess: 0.018 });
-  checkCover('redtee', rt, short.mesh);
-  const P = short.mesh.geometry.attributes.position, earY = (0.5 - (rt.eyeL[1] + rt.nose[1]) / 2) * 2 * b;
-  for (let i = 0; i < P.count; i++) {
-    if (Math.abs(P.getX(i)) > a * 0.95 && Math.abs(P.getZ(i) + 0.03) < 0.04) assert(P.getY(i) > earY, 'the hair covers the ear');   // the ear sits at z = -0.03 (chicken.js); sideburns in front of it are fine
-  }
-  const long = cover({ style: 'hair', a, b, c, edge: cu.cover.edge, backFrac: 0.8, thick: 0.065, mess: 0.04, flare: 0.12, hang: 0.38 });
-  checkCover('curls', cu, long.mesh, { allowBelow: true });
-  const R = ringlets({ a, b, c, colors: [0x40302a, 0x5a4535, 0x7a5f48], standOff: 0.1, reach: 0.48 });
-  const Q = R.geometry.attributes.position, eyeY = eyeLine(cu);
-  let low = Infinity;
-  for (let i = 0; i < Q.count; i++) {
-    const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i);
-    assert(Number.isFinite(x + y + z), 'bad ringlet vertex');
-    assert(!(z > 0.2 && Math.abs(x) < 0.22 && y < eyeY), 'a ringlet hangs in front of the face');
-    low = Math.min(low, y);
-  }
-  assert(low < -b, 'ringlets should fall past the head');
+  ch.reset();
+  ch.updateDeath({ kind: 'car' }, 1, 1 / 60, 0);
+  ch.faceCamera(camera); ch.root.updateMatrixWorld(true);
+  assert(normal().y > 0.99, 'flattened by a car, the photo should lie face up');
+  ch.reset();
+  ch.faceCamera(camera);
+  assert(normal().dot(camDir) > 0.99, 'after a restart it should face the camera again');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
