@@ -96,13 +96,14 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair and a cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
-- **Character polish:** knitted dome with ribs running up to the crown, a rolled cuff, hair shells, round curls and a round pom-pom.
+- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`hat.edge` in the face meta). `beanie()` in `src/render/head.js` shapes it round the head: a soft dome a little taller than the head (the striped one slouches back), a thick folded cuff with a ledge, knit stitch bumps, and a brim that follows the real one. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
+- **Other heads:** hair shells, round curls and a cowlick.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.
 - **Tests:**
   - `tests/progress.test.js`: 18 shop, achievement and save tests.
-  - `tests/render.test.js`: 7 tests, including that every face sits on its round head and that hats and hair leave the face open.
+  - `tests/render.test.js`: 9 tests, including that every face sits on its round head, hair leaves the face open, and each beanie hugs the head and stops at the real brim above the eyes.
   - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
@@ -145,7 +146,10 @@ Outputs (all used by src/render/chicken.js):
   head_front.webp  front of the head cube: beanie cuff + face, feathers elsewhere
   head_side_l.webp / head_side_r.webp / head_back.webp / head_top.webp  knit beanie over feathers
   portrait.webp    transparent cut-out for menus and the game-over card
-  face_meta.json   where the chin / mouth sit in the front texture (for placing the beak)
+  face_meta.json   where the chin / mouth sit in the front texture (for placing the beak), the face's depth,
+                   and for hats where the brim meets the forehead
+  head_cutout.webp the face with soft transparent edges, moulded onto the round 3D head
+  hat_knit.webp    (--style knit) the real hat's yarn unwrapped from crown to brim, for the 3D beanie
 """
 import argparse, base64, json, os
 import numpy as np
@@ -229,6 +233,57 @@ def knit(w, h, palette, seed, rows=None):
             m = (yy >= y0) & (yy < y1)
             img[m] = np.array(c) * shade[m][:, None]
     return np.clip(img, 0, 1)
+
+
+def hat_rows(graded, hat, limit_y, n_rows=64):
+    """Unwrap the front of the real hat: for each height from its crown (0) to its lower edge (1), the yarn
+    colours seen across it. Reads either side of the middle, where a logo usually sits, starts below anything
+    on top (a pom-pom), and drops odd colours so they don't speckle the knit."""
+    hat = ndi.binary_erosion(hat, iterations=4)
+    hat[int(limit_y):] = False
+    med = np.median(graded[hat], 0)
+    dist = np.linalg.norm(graded - med, axis=-1)
+    like = hat & (dist < np.median(dist[hat]) * 2.5 + 0.05)          # the hat's own yarn, not a pom-pom
+    like = ndi.binary_opening(like, iterations=2)
+    cols = np.where(hat.sum(0) > 10)[0]
+    x0, x1 = cols.min(), cols.max()
+    span = x1 - x0
+    xs = [x for x in range(x0, x1) if 0.16 <= (x - x0) / span <= 0.4 or 0.6 <= (x - x0) / span <= 0.84]
+    rows = [[] for _ in range(n_rows)]
+    for x in xs:
+        ys = np.where(like[:, x])[0]
+        hs = np.where(hat[:, x])[0]
+        if len(ys) < 12:
+            continue
+        t, b = ys.min(), hs.max()
+        for r in range(n_rows):
+            y0 = int(t + (b - t) * r / n_rows)
+            y1 = max(y0 + 1, int(t + (b - t) * (r + 1) / n_rows))
+            rows[r].append(graded[y0:y1, x])
+    out = []
+    for r in rows:
+        px = np.concatenate(r) if r else np.full((1, 3), 0.5)
+        d = np.linalg.norm(px - np.median(px, 0), axis=1)
+        out.append(px[d < np.median(d) * 2.0 + 0.03])
+    return out
+
+
+def knit_unwrap(rows, w=512, h=256, seed=5):
+    """The real hat's yarn, re-knitted: stitch rows run from the crown (top) to the brim (bottom), each one
+    picking its yarn colours from the same height on the photo's hat. Tiles around the hat seamlessly."""
+    rng = np.random.default_rng(seed)
+    st = 8
+    hc, hr = (w // st) * 2, (h // st) * 2
+    img = np.zeros((hr, hc, 3))
+    for r in range(hr):
+        src = rows[min(len(rows) - 1, r * len(rows) // hr)]
+        img[r] = src[rng.integers(0, len(src), hc)]
+    img = np.kron(img, np.ones((st // 2, st // 2, 1)))[:h, :w]
+    yy, xx = np.mgrid[0:h, 0:w]
+    gx = (xx % st) / st
+    gy = ((yy + (np.abs(gx - 0.5) * st).astype(int)) % st) / st
+    shade = 1 - 0.16 * (np.abs(gx - 0.5) > 0.42) - 0.08 * (gy > 0.8) + 0.05 * (gy < 0.3)
+    return np.clip(img * shade[..., None], 0, 1)
 
 
 def hair(w, h, palette, seed):
@@ -440,6 +495,35 @@ def main():
             'eyeR': uv(P[473]), 'beanieEdgeLeft': fl, 'beanieEdgeRight': fr,
             'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark],
             'depth': encode_depth(depth_grid(P, Z, box, m))}
+    if o.style == 'knit':
+        # the real hat, for the 3D beanie: its yarn unwrapped from crown to brim, and where its brim meets
+        # the forehead across the face texture
+        eye_y = min(P[468, 1], P[473, 1])
+        rows = hat_rows(graded, beanie, eye_y - 0.35 * eye_d)
+        to_img(knit_unwrap(rows)).save(out('hat_knit.webp'), quality=90, method=6)
+        face_c = np.asarray(Image.fromarray((face * 255).astype(np.uint8)).crop(box).resize((FRONT_W, FRONT_H), Image.BILINEAR)) > 127
+        hat_c = np.asarray(Image.fromarray((beanie * 255).astype(np.uint8)).crop(box).resize((FRONT_W, FRONT_H), Image.BILINEAR)) > 127
+        eye_v = (meta['eyeL'][1] + meta['eyeR'][1]) / 2
+        lim = int((eye_v - 0.05) * FRONT_H)
+        N = 33
+        edge = []
+        for i in range(N):
+            x = min(FRONT_W - 1, int(i / (N - 1) * FRONT_W))
+            sk = np.where(face_c[:lim, max(0, x - 3):x + 4].any(1))[0]
+            ht = np.where(hat_c[:lim, max(0, x - 3):x + 4].any(1))[0]
+            edge.append(sk.min() / FRONT_H if len(sk) else (ht.max() / FRONT_H if len(ht) else np.nan))
+        edge = np.array(edge)
+        ok = ~np.isnan(edge)
+        edge = np.interp(np.arange(N), np.where(ok)[0], edge[ok])
+        edge = np.convolve(np.pad(edge, 2, mode='edge'), np.ones(5) / 5, mode='valid')
+        meta['hat'] = {'edge': [round(float(v), 4) for v in edge]}
+        print('hat edge', meta['hat']['edge'][::4])
+        if o.debug:
+            dbg = to_img(front_final).convert('RGB')
+            from PIL import ImageDraw
+            dr = ImageDraw.Draw(dbg)
+            dr.line([(i / (N - 1) * FRONT_W, v * FRONT_H) for i, v in enumerate(edge)], fill=(255, 0, 0), width=3)
+            dbg.save(os.path.join(o.debug, o.prefix + 'hat_edge.png'))
     with open(out('face_meta.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
     print(json.dumps({k: v for k, v in meta.items() if k != 'depth'}), 'depth max', meta['depth']['max'])
@@ -750,7 +834,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
-import { roundHead, capShell, cuffBand } from './head.js';
+import { roundHead, capShell, beanie } from './head.js';
 
 const HEAD_A = 0.36, HEAD_B = 0.42, HEAD_C = 0.33;   // round head: half width, half height, half depth
 const SCALE = 1.1;
@@ -784,20 +868,46 @@ function blobs(list, colors) {
 }
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-/** The hat / hair pattern for the round head. A knit's photo strip also has the old cuff bands on its top
- *  and bottom, so only its speckled middle is used, with ribs that run from the cuff up to the crown. */
-function capSource(img, knit) {
+/** The hair pattern for the round head, as a small canvas. */
+function capSource(img) {
   const S = 128, cv = document.createElement('canvas');
   cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  if (knit) {
-    g.drawImage(img, 0, img.height * 0.32, img.width, img.height * 0.36, 0, 0, S, S);
-    g.fillStyle = 'rgba(0,0,0,0.18)';
-    for (let x = 0; x < S; x += 8) g.fillRect(x, 0, 2, S);
-    g.fillStyle = 'rgba(255,255,255,0.08)';
-    for (let x = 4; x < S; x += 8) g.fillRect(x, 0, 2, S);
-  } else g.drawImage(img, 0, 0, S, S);
+  cv.getContext('2d').drawImage(img, 0, 0, S, S);
   return cv;
+}
+
+/** A yarn pom-pom: a dense ball of short strands in two colours, fluffed out in every direction. */
+function pomPom(r, colors, seed = 3) {
+  let x = seed;
+  const rnd = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+  const parts = [], strand = new THREE.CylinderGeometry(0.012, 0.02, 1, 5, 1);
+  strand.translate(0, 0.5, 0);
+  const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), q = new THREE.Quaternion();
+  const n = 260;
+  for (let i = 0; i < n; i++) {
+    const yy = 1 - (2 * (i + 0.5)) / n, rr = Math.sqrt(1 - yy * yy), ph = i * 2.39996 + rnd() * 0.5;
+    dir.set(Math.cos(ph) * rr + (rnd() - 0.5) * 0.25, yy + (rnd() - 0.5) * 0.25, Math.sin(ph) * rr + (rnd() - 0.5) * 0.25).normalize();
+    const g = strand.clone();
+    g.scale(1, r * (0.42 + rnd() * 0.3), 1);
+    q.setFromUnitVectors(up, dir);
+    g.applyQuaternion(q);
+    g.translate(dir.x * r * 0.5, dir.y * r * 0.5, dir.z * r * 0.5);
+    const col = new THREE.Color(colors[rnd() < 0.5 ? 0 : 1]).multiplyScalar(0.85 + rnd() * 0.15);
+    const arr = new Float32Array(g.attributes.position.count * 3);
+    for (let k = 0; k < arr.length; k += 3) { arr[k] = col.r; arr[k + 1] = col.g; arr[k + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    parts.push(g);
+  }
+  const core = new THREE.IcosahedronGeometry(r * 0.85, 2);
+  const cc = new THREE.Color(colors[1]).multiplyScalar(0.75), ca = new Float32Array(core.attributes.position.count * 3);
+  for (let k = 0; k < ca.length; k += 3) { ca[k] = cc.r; ca[k + 1] = cc.g; ca[k + 2] = cc.b; }
+  core.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+  core.deleteAttribute('uv'); core.deleteAttribute('normal');
+  parts.push(core);
+  const geo = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+  geo.computeVertexNormals();
+  return geo;
 }
 const repeatTex = (cv, rx, ry) => {
   const t = new THREE.CanvasTexture(cv);
@@ -810,8 +920,9 @@ const repeatTex = (cv, rx, ry) => {
 
 export class Chicken {
   /**
-   * char: { id, tex: { cutout, top } (THREE.Textures), meta (face_meta.json),
-   *         look: { cover: 'knit' | 'hair', cuffLine, topper: 'comb' | 'tuft' | 'pom', hairColor, hairColor2, curls, pomColors } }
+   * char: { id, tex: { cutout, top (hair), knit (beanie) } (THREE.Textures), meta (face_meta.json),
+   *         look: { cover: 'knit' | 'hair', cuff (share of the hat that is folded cuff), slouch, topper: 'comb' | 'tuft' | 'pom',
+ *                 hairColor, hairColor2, curls, pomColors } }
    */
   constructor(char) {
     const { tex, meta } = char;
@@ -864,9 +975,9 @@ export class Chicken {
     // head: round, the person's face moulded onto its front
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
     const knit = look.cover === 'knit';
-    const capFrac = knit ? (look.cuffLine || 0.4) + 0.06 : look.cover === 'hair' ? 0.5 : 0;
+    const capFrac = look.curls ? 0.5 : look.cover === 'hair' ? 0.5 : 0;
     const A = HEAD_A, B = HEAD_B, Cc = HEAD_C;
-    const capCv = tex.top && tex.top.image ? capSource(tex.top.image, knit) : null;
+    const capCv = !knit && tex.top && tex.top.image ? capSource(tex.top.image) : null;
     const H = roundHead({ a: A, b: B, c: Cc, cutout: tex.cutout, depth: meta && meta.depth, relief: RELIEF, capImg: capCv, capFrac, emissive: 0.24 });
     this.head = new THREE.Group();
     this.head.position.set(0, HEAD_Y, HEAD_Z);
@@ -875,13 +986,13 @@ export class Chicken {
     this.faceMat = H.faceMat;
     this.face = H.face;
     let top = 2 * B;
-    if (knit && capCv) {   // a knitted dome hugging the head, with a rolled, ribbed cuff
-      const dome = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 5, 2) }), { grow: 0.025, gap: 1.6 });
-      const cuff = cuffBand(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 7, 0.5), color: 0xd8d8d8 }), { height: 0.12, out: 0.045, gap: 1.5 });
-      dome.position.y = B;
-      cuff.position.y += B;
-      this.head.add(dome, cuff);
-      top = 2 * B + 0.025;
+    if (knit) {   // their real beanie: knitted from the photo's own yarn, with a folded cuff and their hat's front
+      const hat = beanie({ a: A, b: B, c: Cc, edge: meta && meta.hat && meta.hat.edge, cuff: look.cuff || 0.34,
+        lift: look.slouch ? 0.07 : 0.045, slouch: look.slouch || 0, knit: tex.knit, cutout: tex.cutout, emissive: 0.24 });
+      hat.group.position.y = B;
+      this.head.add(hat.group);
+      this.hat = hat.hat;
+      top = B + hat.crownY;
     } else if (look.cover === 'hair' && capCv) {   // hair standing a little proud of the head
       const shell = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 3, 1.5) }), { grow: 0.04, gap: look.curls ? 1.9 : 1.75 });
       shell.position.y = B;
@@ -907,10 +1018,10 @@ export class Chicken {
 
     // topper: the chicken's red comb (a block, like any good voxel chicken), a cowlick, or a pom-pom
     if (look.topper === 'pom') {
-      const [pc, pc2] = look.pomColors || [0xe8424b, 0xffffff];
-      const list = [[0, top + 0.1, -0.02, 0.13]];
-      for (const [x, y, z] of [[-0.08, 0.16, 0.06], [0.07, 0.17, -0.08], [0.09, 0.14, 0.07], [-0.08, 0.13, -0.07], [0, 0.22, 0.02], [0.02, 0.1, 0.11]]) list.push([x, top + y, z, 0.045]);
-      this.head.add(new THREE.Mesh(blobs(list, [pc, pc2]), vc));
+      const pom = new THREE.Mesh(pomPom(0.12, look.pomColors || [0xd9303c, 0xf4f1ec]), vc);
+      pom.position.set(0, top + 0.07, -0.03);
+      pom.castShadow = true;
+      this.head.add(pom);
     } else {
       const zc = look.topper === 'tuft' ? -0.1 : 0.02;
       this.head.add(boxMesh(0.13, 0.15, 0.26, red, 0, top - 0.05, zc));
@@ -935,6 +1046,7 @@ export class Chicken {
     // only the big volumes cast shadows; small details are too small to matter (Gemini review F4)
     const major = new Set([this.body, H.base, ...this.wings.map((w) => w.pivot.children[0]), ...this.legs.map((l) => l.children[0])]);
     if (this.curlsMesh) major.add(this.curlsMesh);
+    if (this.hat) major.add(this.hat);
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = major.has(o); o.receiveShadow = false; } });
     this.root.scale.setScalar(SCALE);
 
@@ -1131,16 +1243,153 @@ export function capShell(a, b, c, capFrac, material, { grow = 0.035, gap = 1.9, 
   return m;
 }
 
-/** A beanie's rolled cuff: a soft band around the head at the hat line, open at the front. */
-export function cuffBand(a, b, c, capFrac, material, { height = 0.1, out = 0.045, gap = 1.7 } = {}) {
-  const th = capAngle(capFrac);
-  const y = b * Math.cos(th);
-  const ring = new THREE.CylinderGeometry(1, 1, height, 40, 1, false, gap / 2, Math.PI * 2 - gap);
-  ring.scale(a * Math.sin(th) + out, 1, c * Math.sin(th) + out);
-  const m = new THREE.Mesh(ring, material);
-  m.position.y = y - height * 0.35;
-  m.castShadow = true;
-  return m;
+let stitchBump = null;
+/** Knit stitch relief (columns of V-shaped stitches), 8 x 8 stitches per tile, for a bump map. */
+function stitchTexture() {
+  if (stitchBump || typeof document === 'undefined') return stitchBump;
+  const N = 64, st = 8, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const d = Math.abs((x % st + 0.5) / st - 0.5);              // 0 between a stitch's two legs, 0.5 between columns
+      const gy = ((y + d * st) % st) / st;                        // legs lean in: a V
+      const h = Math.sin(Math.PI * 2 * d) * (0.72 + 0.28 * Math.sin(Math.PI * gy));
+      const i = (y * N + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(40 + 215 * Math.max(0, h));
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  stitchBump = new THREE.CanvasTexture(cv);
+  stitchBump.wrapS = stitchBump.wrapT = THREE.RepeatWrapping;
+  stitchBump.repeat.set(8, 4);   // 64 x 32 stitches round the hat, matching the knit texture's stitch grid
+  return stitchBump;
+}
+
+const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+
+/**
+ * A real knitted beanie, shaped round the head (whose centre is the origin):
+ *  - a soft dome a little taller than the head, slouching back if asked;
+ *  - a thick folded cuff with a ledge where it turns up, and a rounded lower edge resting on the head;
+ *  - a lower edge that follows the real hat's brim across the forehead (edge: v down the face texture at evenly
+ *    spaced u, from tools/make_face.py) and sits level round the back (backFrac of the head's height down).
+ * knit: the real hat's yarn unwrapped from crown (top) to brim (bottom). The front also shows the photo's own
+ * hat (cutout), fading into the knit toward the sides, so a logo or a pattern stays where it really is.
+ * Returns { group, crownY, edgeTheta(phi) }.
+ */
+export function beanie({ a, b, c, edge = null, backFrac = 0.56, cuff = 0.34, thick = 0.02, cuffThick = 0.05,
+  lift = 0.05, slouch = 0, knit = null, cutout = null, emissive = 0.24 }) {
+  const thetaBack = capAngle(backFrac);
+  const E = (u) => {   // the photo's brim height at u (a little low, so no photo hat peeks out under the knit)
+    const t = Math.min(0.85, Math.max(0.15, u)) * (edge.length - 1), i = Math.min(edge.length - 2, Math.floor(t));
+    return edge[i] + (edge[i + 1] - edge[i]) * (t - i) + 0.008;
+  };
+  const edgeTheta = (phi) => {
+    if (!edge) return thetaBack;
+    let lo = 0.3, hi = 2.3;
+    for (let k = 0; k < 32; k++) {
+      const th = (lo + hi) / 2;
+      if (0.5 - 0.5 * Math.cos(th) < E(0.5 + 0.5 * Math.sin(th) * Math.sin(phi))) lo = th; else hi = th;
+    }
+    const w = 1 - smooth(0.6, 1.25, Math.abs(phi));
+    return thetaBack + ((lo + hi) / 2 - thetaBack) * w;
+  };
+  const sc = 1 - cuff;
+  const T = (s, phi) => {   // how far the knit stands off the head
+    let t;
+    if (s < sc - 0.004) t = thick;
+    else if (s < sc + 0.02) t = thick + (cuffThick * 0.82 - thick) * Math.sin(((s - sc + 0.004) / 0.024) * Math.PI / 2);   // the fold
+    else {
+      const w = (s - sc) / cuff, end = Math.min(1, (1 - s) / 0.05);
+      t = cuffThick * (0.82 + 0.18 * Math.sin(Math.PI * w)) * Math.sqrt(1 - (1 - end) ** 2);
+    }
+    t += lift * Math.max(0, 1 - s / 0.45) ** 2;                              // a little room at the crown
+    t += 0.005 * Math.sin(6 * phi + 9 * s) * Math.sin(Math.PI * s);          // soft fabric unevenness
+    return Math.max(0.006, t);
+  };
+  // rows from the crown (s = 0) to the brim (s = 1), packed tighter at the fold and the rounded lower edge
+  const S = new Set();
+  for (let i = 0; i <= 40; i++) S.add(+(i / 40).toFixed(4));
+  for (const x of [sc - 0.004, sc + 0.002, sc + 0.008, sc + 0.014, sc + 0.02, 0.97, 0.985, 0.995]) S.add(+x.toFixed(4));
+  const rows = [...S].sort((p, q) => p - q);
+  const NP = 96;
+  const pos = [], uv = [], photoUv = [], alpha = [], idx = [];
+  const n = new THREE.Vector3();
+  for (let j = 0; j <= NP; j++) {
+    const phi = -Math.PI + (j / NP) * Math.PI * 2;
+    const te = edgeTheta(phi);
+    for (const s of rows) {
+      const th = Math.max(1e-3, s * te);
+      const x0 = a * Math.sin(th) * Math.sin(phi), y0 = b * Math.cos(th), z0 = c * Math.sin(th) * Math.cos(phi);
+      n.set(x0 / (a * a), y0 / (b * b), z0 / (c * c)).normalize();
+      const k = Math.max(0, 1 - s / 0.6) ** 2, t = T(s, phi);
+      pos.push(x0 + n.x * t, y0 + n.y * t - slouch * 0.3 * k, z0 + n.z * t - slouch * k);
+      uv.push(j / NP, 1 - s);
+      photoUv.push(0.5 + x0 / (2 * a), 0.5 + y0 / (2 * b));
+      alpha.push((1 - smooth(0.45, 0.95, Math.abs(phi))) * smooth(0.2, 0.55, n.z));
+    }
+  }
+  const R = rows.length;
+  for (let j = 0; j < NP; j++) {
+    for (let i = 0; i < R - 1; i++) {
+      const p = j * R + i, q = (j + 1) * R + i;
+      idx.push(p, p + 1, q, q, p + 1, q + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const nm = geo.attributes.normal;
+  for (let i = 0; i < R; i++) {   // no visible seam down the back
+    const p = i, q = NP * R + i;
+    const x = nm.getX(p) + nm.getX(q), y = nm.getY(p) + nm.getY(q), z = nm.getZ(p) + nm.getZ(q), l = Math.hypot(x, y, z) || 1;
+    nm.setXYZ(p, x / l, y / l, z / l); nm.setXYZ(q, x / l, y / l, z / l);
+  }
+  const group = new THREE.Group();
+  const bump = stitchTexture();
+  if (knit) { knit.colorSpace = THREE.SRGBColorSpace; knit.anisotropy = 4; }
+  const hat = new THREE.Mesh(geo, lambert({
+    map: knit, bumpMap: bump, bumpScale: 2.2, emissive: knit ? 0xffffff : 0, emissiveMap: knit, emissiveIntensity: emissive * 0.7,
+  }));
+  hat.castShadow = true;
+  group.add(hat);
+  if (cutout) {   // the real hat's front, from the photo, on the knit (only where the hat faces forward)
+    const front = new THREE.BufferGeometry();
+    const fp = [], fu = [], fc = [], fi = [], keep = new Map();
+    const N = new THREE.Vector3();
+    const nrm = geo.attributes.normal;
+    for (let v = 0; v < pos.length / 3; v++) {
+      if (alpha[v] <= 0.001) continue;
+      N.fromBufferAttribute(nrm, v);
+      keep.set(v, fp.length / 3);
+      fp.push(pos[v * 3] + N.x * 0.003, pos[v * 3 + 1] + N.y * 0.003, pos[v * 3 + 2] + N.z * 0.003);
+      fu.push(photoUv[v * 2], photoUv[v * 2 + 1]);
+      fc.push(1, 1, 1, alpha[v]);
+    }
+    for (let t = 0; t < idx.length; t += 3) {
+      const A = keep.get(idx[t]), B = keep.get(idx[t + 1]), C = keep.get(idx[t + 2]);
+      if (A !== undefined && B !== undefined && C !== undefined) fi.push(A, B, C);
+    }
+    front.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+    front.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2));
+    front.setAttribute('color', new THREE.Float32BufferAttribute(fc, 4));
+    front.setIndex(fi);
+    front.computeVertexNormals();
+    const decal = new THREE.Mesh(front, lambert({
+      map: cutout, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.01,
+      emissive: 0xffffff, emissiveMap: cutout, emissiveIntensity: emissive,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    }));
+    decal.renderOrder = 2;
+    group.add(decal);
+  }
+  let crownY = 0;
+  for (let i = 1; i < pos.length; i += 3) crownY = Math.max(crownY, pos[i]);
+  return { group, hat, crownY, edgeTheta };
 }
 ```
 

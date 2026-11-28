@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
-import { roundHead, capShell, cuffBand } from './head.js';
+import { roundHead, capShell, beanie } from './head.js';
 
 const HEAD_A = 0.36, HEAD_B = 0.42, HEAD_C = 0.33;   // round head: half width, half height, half depth
 const SCALE = 1.1;
@@ -42,20 +42,46 @@ function blobs(list, colors) {
 }
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-/** The hat / hair pattern for the round head. A knit's photo strip also has the old cuff bands on its top
- *  and bottom, so only its speckled middle is used, with ribs that run from the cuff up to the crown. */
-function capSource(img, knit) {
+/** The hair pattern for the round head, as a small canvas. */
+function capSource(img) {
   const S = 128, cv = document.createElement('canvas');
   cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  if (knit) {
-    g.drawImage(img, 0, img.height * 0.32, img.width, img.height * 0.36, 0, 0, S, S);
-    g.fillStyle = 'rgba(0,0,0,0.18)';
-    for (let x = 0; x < S; x += 8) g.fillRect(x, 0, 2, S);
-    g.fillStyle = 'rgba(255,255,255,0.08)';
-    for (let x = 4; x < S; x += 8) g.fillRect(x, 0, 2, S);
-  } else g.drawImage(img, 0, 0, S, S);
+  cv.getContext('2d').drawImage(img, 0, 0, S, S);
   return cv;
+}
+
+/** A yarn pom-pom: a dense ball of short strands in two colours, fluffed out in every direction. */
+function pomPom(r, colors, seed = 3) {
+  let x = seed;
+  const rnd = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+  const parts = [], strand = new THREE.CylinderGeometry(0.012, 0.02, 1, 5, 1);
+  strand.translate(0, 0.5, 0);
+  const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), q = new THREE.Quaternion();
+  const n = 260;
+  for (let i = 0; i < n; i++) {
+    const yy = 1 - (2 * (i + 0.5)) / n, rr = Math.sqrt(1 - yy * yy), ph = i * 2.39996 + rnd() * 0.5;
+    dir.set(Math.cos(ph) * rr + (rnd() - 0.5) * 0.25, yy + (rnd() - 0.5) * 0.25, Math.sin(ph) * rr + (rnd() - 0.5) * 0.25).normalize();
+    const g = strand.clone();
+    g.scale(1, r * (0.42 + rnd() * 0.3), 1);
+    q.setFromUnitVectors(up, dir);
+    g.applyQuaternion(q);
+    g.translate(dir.x * r * 0.5, dir.y * r * 0.5, dir.z * r * 0.5);
+    const col = new THREE.Color(colors[rnd() < 0.5 ? 0 : 1]).multiplyScalar(0.85 + rnd() * 0.15);
+    const arr = new Float32Array(g.attributes.position.count * 3);
+    for (let k = 0; k < arr.length; k += 3) { arr[k] = col.r; arr[k + 1] = col.g; arr[k + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    parts.push(g);
+  }
+  const core = new THREE.IcosahedronGeometry(r * 0.85, 2);
+  const cc = new THREE.Color(colors[1]).multiplyScalar(0.75), ca = new Float32Array(core.attributes.position.count * 3);
+  for (let k = 0; k < ca.length; k += 3) { ca[k] = cc.r; ca[k + 1] = cc.g; ca[k + 2] = cc.b; }
+  core.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+  core.deleteAttribute('uv'); core.deleteAttribute('normal');
+  parts.push(core);
+  const geo = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+  geo.computeVertexNormals();
+  return geo;
 }
 const repeatTex = (cv, rx, ry) => {
   const t = new THREE.CanvasTexture(cv);
@@ -68,8 +94,9 @@ const repeatTex = (cv, rx, ry) => {
 
 export class Chicken {
   /**
-   * char: { id, tex: { cutout, top } (THREE.Textures), meta (face_meta.json),
-   *         look: { cover: 'knit' | 'hair', cuffLine, topper: 'comb' | 'tuft' | 'pom', hairColor, hairColor2, curls, pomColors } }
+   * char: { id, tex: { cutout, top (hair), knit (beanie) } (THREE.Textures), meta (face_meta.json),
+   *         look: { cover: 'knit' | 'hair', cuff (share of the hat that is folded cuff), slouch, topper: 'comb' | 'tuft' | 'pom',
+ *                 hairColor, hairColor2, curls, pomColors } }
    */
   constructor(char) {
     const { tex, meta } = char;
@@ -122,9 +149,9 @@ export class Chicken {
     // head: round, the person's face moulded onto its front
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
     const knit = look.cover === 'knit';
-    const capFrac = knit ? (look.cuffLine || 0.4) + 0.06 : look.cover === 'hair' ? 0.5 : 0;
+    const capFrac = look.curls ? 0.5 : look.cover === 'hair' ? 0.5 : 0;
     const A = HEAD_A, B = HEAD_B, Cc = HEAD_C;
-    const capCv = tex.top && tex.top.image ? capSource(tex.top.image, knit) : null;
+    const capCv = !knit && tex.top && tex.top.image ? capSource(tex.top.image) : null;
     const H = roundHead({ a: A, b: B, c: Cc, cutout: tex.cutout, depth: meta && meta.depth, relief: RELIEF, capImg: capCv, capFrac, emissive: 0.24 });
     this.head = new THREE.Group();
     this.head.position.set(0, HEAD_Y, HEAD_Z);
@@ -133,13 +160,13 @@ export class Chicken {
     this.faceMat = H.faceMat;
     this.face = H.face;
     let top = 2 * B;
-    if (knit && capCv) {   // a knitted dome hugging the head, with a rolled, ribbed cuff
-      const dome = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 5, 2) }), { grow: 0.025, gap: 1.6 });
-      const cuff = cuffBand(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 7, 0.5), color: 0xd8d8d8 }), { height: 0.12, out: 0.045, gap: 1.5 });
-      dome.position.y = B;
-      cuff.position.y += B;
-      this.head.add(dome, cuff);
-      top = 2 * B + 0.025;
+    if (knit) {   // their real beanie: knitted from the photo's own yarn, with a folded cuff and their hat's front
+      const hat = beanie({ a: A, b: B, c: Cc, edge: meta && meta.hat && meta.hat.edge, cuff: look.cuff || 0.34,
+        lift: look.slouch ? 0.07 : 0.045, slouch: look.slouch || 0, knit: tex.knit, cutout: tex.cutout, emissive: 0.24 });
+      hat.group.position.y = B;
+      this.head.add(hat.group);
+      this.hat = hat.hat;
+      top = B + hat.crownY;
     } else if (look.cover === 'hair' && capCv) {   // hair standing a little proud of the head
       const shell = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 3, 1.5) }), { grow: 0.04, gap: look.curls ? 1.9 : 1.75 });
       shell.position.y = B;
@@ -165,10 +192,10 @@ export class Chicken {
 
     // topper: the chicken's red comb (a block, like any good voxel chicken), a cowlick, or a pom-pom
     if (look.topper === 'pom') {
-      const [pc, pc2] = look.pomColors || [0xe8424b, 0xffffff];
-      const list = [[0, top + 0.1, -0.02, 0.13]];
-      for (const [x, y, z] of [[-0.08, 0.16, 0.06], [0.07, 0.17, -0.08], [0.09, 0.14, 0.07], [-0.08, 0.13, -0.07], [0, 0.22, 0.02], [0.02, 0.1, 0.11]]) list.push([x, top + y, z, 0.045]);
-      this.head.add(new THREE.Mesh(blobs(list, [pc, pc2]), vc));
+      const pom = new THREE.Mesh(pomPom(0.12, look.pomColors || [0xd9303c, 0xf4f1ec]), vc);
+      pom.position.set(0, top + 0.07, -0.03);
+      pom.castShadow = true;
+      this.head.add(pom);
     } else {
       const zc = look.topper === 'tuft' ? -0.1 : 0.02;
       this.head.add(boxMesh(0.13, 0.15, 0.26, red, 0, top - 0.05, zc));
@@ -193,6 +220,7 @@ export class Chicken {
     // only the big volumes cast shadows; small details are too small to matter (Gemini review F4)
     const major = new Set([this.body, H.base, ...this.wings.map((w) => w.pivot.children[0]), ...this.legs.map((l) => l.children[0])]);
     if (this.curlsMesh) major.add(this.curlsMesh);
+    if (this.hat) major.add(this.hat);
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = major.has(o); o.receiveShadow = false; } });
     this.root.scale.setScalar(SCALE);
 

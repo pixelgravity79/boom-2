@@ -18,7 +18,10 @@ Outputs (all used by src/render/chicken.js):
   head_front.webp  front of the head cube: beanie cuff + face, feathers elsewhere
   head_side_l.webp / head_side_r.webp / head_back.webp / head_top.webp  knit beanie over feathers
   portrait.webp    transparent cut-out for menus and the game-over card
-  face_meta.json   where the chin / mouth sit in the front texture (for placing the beak)
+  face_meta.json   where the chin / mouth sit in the front texture (for placing the beak), the face's depth,
+                   and for hats where the brim meets the forehead
+  head_cutout.webp the face with soft transparent edges, moulded onto the round 3D head
+  hat_knit.webp    (--style knit) the real hat's yarn unwrapped from crown to brim, for the 3D beanie
 """
 import argparse, base64, json, os
 import numpy as np
@@ -102,6 +105,57 @@ def knit(w, h, palette, seed, rows=None):
             m = (yy >= y0) & (yy < y1)
             img[m] = np.array(c) * shade[m][:, None]
     return np.clip(img, 0, 1)
+
+
+def hat_rows(graded, hat, limit_y, n_rows=64):
+    """Unwrap the front of the real hat: for each height from its crown (0) to its lower edge (1), the yarn
+    colours seen across it. Reads either side of the middle, where a logo usually sits, starts below anything
+    on top (a pom-pom), and drops odd colours so they don't speckle the knit."""
+    hat = ndi.binary_erosion(hat, iterations=4)
+    hat[int(limit_y):] = False
+    med = np.median(graded[hat], 0)
+    dist = np.linalg.norm(graded - med, axis=-1)
+    like = hat & (dist < np.median(dist[hat]) * 2.5 + 0.05)          # the hat's own yarn, not a pom-pom
+    like = ndi.binary_opening(like, iterations=2)
+    cols = np.where(hat.sum(0) > 10)[0]
+    x0, x1 = cols.min(), cols.max()
+    span = x1 - x0
+    xs = [x for x in range(x0, x1) if 0.16 <= (x - x0) / span <= 0.4 or 0.6 <= (x - x0) / span <= 0.84]
+    rows = [[] for _ in range(n_rows)]
+    for x in xs:
+        ys = np.where(like[:, x])[0]
+        hs = np.where(hat[:, x])[0]
+        if len(ys) < 12:
+            continue
+        t, b = ys.min(), hs.max()
+        for r in range(n_rows):
+            y0 = int(t + (b - t) * r / n_rows)
+            y1 = max(y0 + 1, int(t + (b - t) * (r + 1) / n_rows))
+            rows[r].append(graded[y0:y1, x])
+    out = []
+    for r in rows:
+        px = np.concatenate(r) if r else np.full((1, 3), 0.5)
+        d = np.linalg.norm(px - np.median(px, 0), axis=1)
+        out.append(px[d < np.median(d) * 2.0 + 0.03])
+    return out
+
+
+def knit_unwrap(rows, w=512, h=256, seed=5):
+    """The real hat's yarn, re-knitted: stitch rows run from the crown (top) to the brim (bottom), each one
+    picking its yarn colours from the same height on the photo's hat. Tiles around the hat seamlessly."""
+    rng = np.random.default_rng(seed)
+    st = 8
+    hc, hr = (w // st) * 2, (h // st) * 2
+    img = np.zeros((hr, hc, 3))
+    for r in range(hr):
+        src = rows[min(len(rows) - 1, r * len(rows) // hr)]
+        img[r] = src[rng.integers(0, len(src), hc)]
+    img = np.kron(img, np.ones((st // 2, st // 2, 1)))[:h, :w]
+    yy, xx = np.mgrid[0:h, 0:w]
+    gx = (xx % st) / st
+    gy = ((yy + (np.abs(gx - 0.5) * st).astype(int)) % st) / st
+    shade = 1 - 0.16 * (np.abs(gx - 0.5) > 0.42) - 0.08 * (gy > 0.8) + 0.05 * (gy < 0.3)
+    return np.clip(img * shade[..., None], 0, 1)
 
 
 def hair(w, h, palette, seed):
@@ -313,6 +367,35 @@ def main():
             'eyeR': uv(P[473]), 'beanieEdgeLeft': fl, 'beanieEdgeRight': fr,
             'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark],
             'depth': encode_depth(depth_grid(P, Z, box, m))}
+    if o.style == 'knit':
+        # the real hat, for the 3D beanie: its yarn unwrapped from crown to brim, and where its brim meets
+        # the forehead across the face texture
+        eye_y = min(P[468, 1], P[473, 1])
+        rows = hat_rows(graded, beanie, eye_y - 0.35 * eye_d)
+        to_img(knit_unwrap(rows)).save(out('hat_knit.webp'), quality=90, method=6)
+        face_c = np.asarray(Image.fromarray((face * 255).astype(np.uint8)).crop(box).resize((FRONT_W, FRONT_H), Image.BILINEAR)) > 127
+        hat_c = np.asarray(Image.fromarray((beanie * 255).astype(np.uint8)).crop(box).resize((FRONT_W, FRONT_H), Image.BILINEAR)) > 127
+        eye_v = (meta['eyeL'][1] + meta['eyeR'][1]) / 2
+        lim = int((eye_v - 0.05) * FRONT_H)
+        N = 33
+        edge = []
+        for i in range(N):
+            x = min(FRONT_W - 1, int(i / (N - 1) * FRONT_W))
+            sk = np.where(face_c[:lim, max(0, x - 3):x + 4].any(1))[0]
+            ht = np.where(hat_c[:lim, max(0, x - 3):x + 4].any(1))[0]
+            edge.append(sk.min() / FRONT_H if len(sk) else (ht.max() / FRONT_H if len(ht) else np.nan))
+        edge = np.array(edge)
+        ok = ~np.isnan(edge)
+        edge = np.interp(np.arange(N), np.where(ok)[0], edge[ok])
+        edge = np.convolve(np.pad(edge, 2, mode='edge'), np.ones(5) / 5, mode='valid')
+        meta['hat'] = {'edge': [round(float(v), 4) for v in edge]}
+        print('hat edge', meta['hat']['edge'][::4])
+        if o.debug:
+            dbg = to_img(front_final).convert('RGB')
+            from PIL import ImageDraw
+            dr = ImageDraw.Draw(dbg)
+            dr.line([(i / (N - 1) * FRONT_W, v * FRONT_H) for i, v in enumerate(edge)], fill=(255, 0, 0), width=3)
+            dbg.save(os.path.join(o.debug, o.prefix + 'hat_edge.png'))
     with open(out('face_meta.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
     print(json.dumps({k: v for k, v in meta.items() if k != 'depth'}), 'depth max', meta['depth']['max'])

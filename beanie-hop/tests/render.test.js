@@ -1,7 +1,7 @@
 // Render-side unit tests that don't need WebGL. Run: node tests/render.test.js
 import { springStep } from '../src/render/spring.js';
 import { decodeDepth, sampleDepth } from '../src/render/relief.js';
-import { roundHead, capShell, cuffBand, frontZ, capAngle } from '../src/render/head.js';
+import { roundHead, capShell, beanie, frontZ, capAngle } from '../src/render/head.js';
 import * as THREE from 'three';
 import fs from 'node:fs';
 let pass = 0, fail = 0;
@@ -78,20 +78,52 @@ test('every face is moulded onto the round head: never behind it, flush at the e
     assert(nose.z > frontZ(a, b, c, nose.x, nose.y) + 0.02, f + ': the nose should stand out from the head');
   }
 });
-test('hats and hair cover the top and back but leave the face open', () => {
+test('hair covers the top and back but leaves the face open', () => {
   const angleFromFront = (x, z) => Math.abs(Math.atan2(x, z));
-  for (const gap of [1.5, 1.9]) {
+  for (const gap of [1.75, 1.9]) {
     const shell = capShell(0.38, 0.46, 0.34, 0.5, new THREE.MeshBasicMaterial(), { gap }).geometry.attributes.position;
-    const cuff = cuffBand(0.38, 0.46, 0.34, 0.45, new THREE.MeshBasicMaterial(), { gap }).geometry.attributes.position;
-    for (const P of [shell, cuff]) {
-      for (let i = 0; i < P.count; i++) {
-        const x = P.getX(i), z = P.getZ(i);
-        if (Math.hypot(x, z) > 1e-6) assert(angleFromFront(x, z) >= gap / 2 - 1e-6, `gap ${gap}: vertex ${i} covers the face`);
-      }
-    }
     let back = false;
-    for (let i = 0; i < shell.count; i++) if (shell.getZ(i) < -0.3) back = true;
+    for (let i = 0; i < shell.count; i++) {
+      const x = shell.getX(i), z = shell.getZ(i);
+      if (Math.hypot(x, z) > 1e-6) assert(angleFromFront(x, z) >= gap / 2 - 1e-6, `gap ${gap}: vertex ${i} covers the face`);
+      if (z < -0.3) back = true;
+    }
     assert(back, 'the shell should wrap round the back of the head');
+  }
+});
+const knitMetas = metas.filter(([, m]) => m.hat);
+test('both beanie characters know where their real hat meets the forehead', () => {
+  assert(knitMetas.length === 2, 'expected the Beanie and Pom-Pom photos to carry a brim line');
+  for (const [f, m] of knitMetas) {
+    const e = m.hat.edge, eyes = Math.min(m.eyeL[1], m.eyeR[1]);
+    assert(e.length === 33 && e.every((v) => v > 0.1 && v < eyes), f + ': brim should run above the eyes all the way across');
+    assert(e[16] < eyes - 0.08, f + ': the brim in the middle should sit well above the eyes');
+  }
+});
+test('a beanie hugs the head, covers the crown and back, and stops at the real brim above the eyes', () => {
+  const a = 0.36, b = 0.42, c = 0.33;
+  for (const [f, m] of knitMetas) {
+    for (const [cuff, slouch] of [[0.3, 0.05], [0.42, 0]]) {
+      const hat = beanie({ a, b, c, edge: m.hat.edge, cuff, slouch, cutout: new THREE.Texture() });
+      const P = hat.hat.geometry.attributes.position;
+      const eyeY = (0.5 - Math.min(m.eyeL[1], m.eyeR[1])) * 2 * b;
+      let back = false, maxOff = 0;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        const r = Math.sqrt((x / a) ** 2 + (y / b) ** 2 + (z / c) ** 2);
+        assert(r > 0.97, `${f}: hat vertex ${i} sinks into the head`);
+        maxOff = Math.max(maxOff, r);
+        if (z > 0.15 && Math.abs(x) < 0.15) assert(y > eyeY + 0.03, `${f}: the hat comes down over the eyes (${y.toFixed(3)} vs eyes ${eyeY.toFixed(3)})`);
+        if (z < -0.25 && y < 0) back = true;
+      }
+      assert(back, f + ': the hat should come down the back of the head');
+      assert(maxOff < 1.4, f + ': the hat stands too far off the head');
+      assert(hat.crownY > b + 0.02 && hat.crownY < b + 0.15, f + ': the crown should sit a little above the head: ' + hat.crownY.toFixed(3));
+      const front = hat.group.children[1];
+      assert(front && front.geometry.attributes.position.count > 100, f + ': the photo of the hat front should be on the knit');
+      const A = front.geometry.attributes.color;
+      for (let i = 0; i < A.count; i++) assert(A.getW(i) >= 0 && A.getW(i) <= 1, 'fade out of range');
+    }
   }
 });
 
