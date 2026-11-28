@@ -552,8 +552,9 @@
   // floating text popups in world space
   const pops = [];
   function popup(text, x, y, o = {}) {
+    if (o.key) for (let i = pops.length - 1; i >= 0; i--) if (pops[i].key === o.key) pops.splice(i, 1);
     if (pops.length > 6) pops.shift();
-    pops.push({ text, x, y, life: o.life || 55, max: o.life || 55, size: o.size || 26, color: o.color || '#fff', vy: o.vy === undefined ? -0.9 : o.vy });
+    pops.push({ key: o.key, text, x, y, life: o.life || 55, max: o.life || 55, size: o.size || 26, color: o.color || '#fff', vy: o.vy === undefined ? -0.9 : o.vy });
   }
   function drawPops(f) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -642,7 +643,7 @@
 
   // ---------------------------------------------------------------- HUD (DOM, touched only on change)
   const hud = { score: $('score'), pill: $('pill'), pillImg: $('pillImg'), pillLabel: $('pillLabel'), pillBar: $('pillBar'), pillNum: $('pillNum'), streak: $('streak'), shield: $('shieldChip'), mode: $('modeChip'), mallows: $('hudMallows'), mallowChip: $('mallowChip') };
-  let hudScore = -1, hudStreak = -1, hudShield = null, hudMallows = -1;
+  let hudScore = -1, hudStreak = -1, hudShield = null, hudMallows = -1, hudHigh = false;
   function hudTarget() {
     const nxt = P.nextUnlock(save);
     if (nxt) return { label: 'Unlock ' + nxt.name, goal: nxt.unlockAt, img: spriteURL(nxt.sprite), lock: true };
@@ -675,6 +676,8 @@
       else hud.streak.hidden = true;
     }
     if (s.shield !== hudShield) { hudShield = s.shield; hud.shield.hidden = !s.shield; }
+    const high = s.y < 90; // fade the unlock pill so it never hides you near the top
+    if (high !== hudHigh) { hudHigh = high; hud.pill.classList.toggle('faded', high); }
     if (s.mallows !== hudMallows) {
       const up = hudMallows >= 0; hudMallows = s.mallows;
       hud.mallows.textContent = P.wallet(save) + s.mallows;
@@ -807,7 +810,9 @@
           Sound.whew(); popup(['Whew!', 'Close!', 'Yikes!', 'Phew!'][Math.floor(Math.random() * 4)], C.x + 30, s.y - 30, { color: '#ff9bb0', size: 22 });
           break;
         case 'ceiling':
-          Sound.bonk(); if (Math.random() < 0.5) popup('bonk', C.x, s.y - 30, { size: 18, color: '#ffffff' });
+          Sound.bonk(); shake(2.5); P1.sy = 0.8; P1.sx = 1.18;
+          popup(['Bonk!', 'Ow!', 'Bonk!', 'Ceiling!'][s.ceilingTouches % 4], C.x + 52, s.y + 46, { size: 21, color: '#ffffff', vy: 0.5, life: 40, key: 'bonk' });
+          burst(C.x, s.y - 20, 5, 'star', 3);
           break;
         case 'hit':
           die(e.cause);
@@ -815,7 +820,7 @@
       }
     }
     evs.length = 0;
-    if (s.score !== prevScore) onScoreChange();
+    if (s.score !== prevScore) onScoreChange(); else hudUpdate();
   }
 
   function onScoreChange() {

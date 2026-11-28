@@ -28,6 +28,7 @@ async function check(name, fn) {
   catch (e) { fail++; console.log('  ✖ ' + name + '\n      ' + (e && e.message ? e.message.split('\n')[0] : e)); }
 }
 function ok(v, msg) { if (!v) throw new Error(msg || 'assertion failed'); }
+const FlappyLab_cfg_ceiling = () => require('../engine').config.ceiling;
 
 async function openGame(browser, url, device, init) {
   const ctx = await browser.newContext(device);
@@ -166,6 +167,18 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 10000 });
       ok(await page.evaluate(() => !!FlappyLab.save().achievements.gravity), 'badge granted');
       ok((await page.textContent('#overBadges')).includes('Speedrun to the Floor'), 'listed on the game-over panel');
+    });
+    await check('Ceiling Inspector: tapping up to the sky bonks, and bonks are saved', async () => {
+      await page.evaluate(() => document.getElementById('homeBtn').click());
+      await page.click('#playBtn', { force: true });
+      const before = await page.evaluate(() => FlappyLab.save().stats.bonks);
+      for (let i = 0; i < 12; i++) { await tapStage(page); await page.waitForTimeout(190); }
+      const live = await page.evaluate(() => FlappyLab.live());
+      ok(live.ceiling >= 1, 'bonks ' + live.ceiling);
+      ok(live.y >= FlappyLab_cfg_ceiling(), 'never above the ceiling');
+      await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
+      const after = await page.evaluate(() => FlappyLab.save().stats.bonks);
+      ok(after >= before + live.ceiling, before + ' -> ' + after);
     });
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
     await ctx.close();

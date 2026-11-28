@@ -485,7 +485,7 @@ img{-webkit-user-drag:none;user-select:none}
     x: 112,            // flier's fixed horizontal position
     radius: 17,        // hitbox circle around the face (the hair is drawn bigger: hair doesn't count)
     gravity: 0.38, flap: -6.55, maxFall: 9.6,
-    ceiling: -70,      // soft ceiling above the visible top: you can't die up there, but pipes still extend
+    ceiling: 8,        // soft ceiling at the top of the play area: you bonk and stop, you never die up there
     pipeWidth: 70, spacing: 232, spawnX: 440,
     speed0: 2.55, speed1: 3.55,
     gap0: 184, gap1: 144,
@@ -669,7 +669,7 @@ img{-webkit-user-drag:none;user-select:none}
     const c = config, p = nextPipe(s);
     return {
       tick: s.tick, y: +s.y.toFixed(2), velocity: +s.vy.toFixed(2), score: s.score, passed: s.passed, mallows: s.mallows,
-      dead: s.dead, cause: s.deathCause, shield: s.shield, speed: +s.speed.toFixed(3),
+      dead: s.dead, cause: s.deathCause, shield: s.shield, speed: +s.speed.toFixed(3), ceiling: s.ceilingTouches,
       nextPipe: p ? { distance: +(p.x - c.x).toFixed(2), kind: p.kind, gapTop: +(p.gy - p.g / 2).toFixed(2), gapBottom: +(p.gy + p.g / 2).toFixed(2) } : null,
     };
   }
@@ -796,9 +796,9 @@ img{-webkit-user-drag:none;user-select:none}
     { id: 'shave', icon: '\u{1FA92}', title: 'Close Shave', desc: '3 hair-width near misses in one flight.', run: (r) => r.nearMisses >= 3 },
     { id: 'bubble', icon: '\u{1FAE7}', title: 'Bubble Trouble', desc: 'Survive a crash with a bubble shield.', run: (r) => r.shieldSaves >= 1 },
     { id: 'sweet', icon: '\u{1F36C}', title: 'Sweet Tooth', desc: 'Collect 50 golden marshmallows in total.', run: (r, s) => s.stats.mallows >= 50 },
-    { id: 'ceiling', icon: '\u{1F64B}', title: 'Ceiling Inspector', desc: 'Bonk the sky 10 times in one flight.', run: (r) => r.ceilingTouches >= 10 },
+    { id: 'ceiling', icon: '\u{1F64B}', title: 'Ceiling Inspector', desc: 'Bonk your head on the top of the sky 10 times (adds up across flights).', run: (r, s) => s.stats.bonks >= 10 },
     { id: 'marathon', icon: '⏱️', title: 'Marathon', desc: 'Stay airborne for 3 minutes.', run: (r) => r.ticks >= 60 * 180 },
-    { id: 'soclose', icon: '\u{1F62C}', title: 'So Close', desc: 'Crash exactly 1 point short of an unlock.', run: (r) => r.soClose },
+    { id: 'soclose', icon: '\u{1F62C}', title: 'So Close', desc: 'Crash 1 point short of an unlock or a new personal best.', run: (r) => r.soClose },
     { id: 'persist', icon: '\u{1F501}', title: 'Persistence', desc: 'Take 25 flights.', run: (r, s) => s.stats.runs >= 25 },
     { id: 'frequent', icon: '\u{1F9F3}', title: 'Frequent Flier', desc: 'Take 100 flights.', run: (r, s) => s.stats.runs >= 100 },
     { id: 'crew', icon: '\u{1F46F}', title: 'The Whole Crew', desc: 'Fly once as each of the four originals.', run: (r, s) => ['razz', 'critic', 'roadtrip', 'chill'].every((id) => (s.stats.charRuns[id] || 0) > 0) },
@@ -821,7 +821,7 @@ img{-webkit-user-drag:none;user-select:none}
       best: 0, bestByChar: {}, legacyBest: 0, spent: 0,
       unlocked: ['razz'], seen: ['razz'], selected: 'razz',
       achievements: {},
-      stats: { runs: 0, totalScore: 0, mallows: 0, flaps: 0, perfects: 0, nearMisses: 0, ticks: 0, pokes: 0, charRuns: {} },
+      stats: { runs: 0, totalScore: 0, mallows: 0, flaps: 0, perfects: 0, nearMisses: 0, ticks: 0, pokes: 0, bonks: 0, charRuns: {} },
       settings: { sfx: true, music: true, haptics: true, reducedMotion: false, bigHead: false, party: false },
       daily: { date: '', best: 0, ghost: [], attempts: 0, character: 'razz' },
       pendingReveal: [],
@@ -954,14 +954,16 @@ img{-webkit-user-drag:none;user-select:none}
     const char = CHAR_BY_ID[run.character] ? run.character : 'razz';
     const st = save.stats;
     st.runs++; st.totalScore += run.score; st.mallows += run.mallows; st.flaps += run.flaps;
-    st.perfects += run.perfects; st.nearMisses += run.nearMisses; st.ticks += run.ticks;
+    st.perfects += run.perfects; st.nearMisses += run.nearMisses; st.ticks += run.ticks; st.bonks += run.ceilingTouches || 0;
     st.charRuns[char] = (st.charRuns[char] || 0) + 1;
     const unlocked = liveUnlock(save, run.score).map((c) => c.id);
     const newBest = run.score > prevBest;
     save.best = Math.max(save.best, run.score);
     save.bestByChar[char] = Math.max(save.bestByChar[char] || 0, run.score);
     // "so close": one short of an unlock that wasn't already earned before this run
-    run.soClose = CHARACTERS.some((c) => c.unlockAt > 0 && run.score === c.unlockAt - 1 && prevBest < c.unlockAt);
+    // "so close": one point short of an unlock not yet earned, or tying your best (one more would have been a record)
+    const shortOfUnlock = SCORE_CHARS.some((c) => c.unlockAt > 0 && run.score === c.unlockAt - 1 && prevBest < c.unlockAt);
+    run.soClose = shortOfUnlock || (prevBest >= 5 && run.score === prevBest);
     let dailyBest = false;
     if (run.mode === 'daily' && run.date) {
       if (save.daily.date !== run.date) save.daily = { date: run.date, best: 0, ghost: [], attempts: 0, character: char };
@@ -1560,8 +1562,9 @@ img{-webkit-user-drag:none;user-select:none}
   // floating text popups in world space
   const pops = [];
   function popup(text, x, y, o = {}) {
+    if (o.key) for (let i = pops.length - 1; i >= 0; i--) if (pops[i].key === o.key) pops.splice(i, 1);
     if (pops.length > 6) pops.shift();
-    pops.push({ text, x, y, life: o.life || 55, max: o.life || 55, size: o.size || 26, color: o.color || '#fff', vy: o.vy === undefined ? -0.9 : o.vy });
+    pops.push({ key: o.key, text, x, y, life: o.life || 55, max: o.life || 55, size: o.size || 26, color: o.color || '#fff', vy: o.vy === undefined ? -0.9 : o.vy });
   }
   function drawPops(f) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -1650,7 +1653,7 @@ img{-webkit-user-drag:none;user-select:none}
 
   // ---------------------------------------------------------------- HUD (DOM, touched only on change)
   const hud = { score: $('score'), pill: $('pill'), pillImg: $('pillImg'), pillLabel: $('pillLabel'), pillBar: $('pillBar'), pillNum: $('pillNum'), streak: $('streak'), shield: $('shieldChip'), mode: $('modeChip'), mallows: $('hudMallows'), mallowChip: $('mallowChip') };
-  let hudScore = -1, hudStreak = -1, hudShield = null, hudMallows = -1;
+  let hudScore = -1, hudStreak = -1, hudShield = null, hudMallows = -1, hudHigh = false;
   function hudTarget() {
     const nxt = P.nextUnlock(save);
     if (nxt) return { label: 'Unlock ' + nxt.name, goal: nxt.unlockAt, img: spriteURL(nxt.sprite), lock: true };
@@ -1683,6 +1686,8 @@ img{-webkit-user-drag:none;user-select:none}
       else hud.streak.hidden = true;
     }
     if (s.shield !== hudShield) { hudShield = s.shield; hud.shield.hidden = !s.shield; }
+    const high = s.y < 90; // fade the unlock pill so it never hides you near the top
+    if (high !== hudHigh) { hudHigh = high; hud.pill.classList.toggle('faded', high); }
     if (s.mallows !== hudMallows) {
       const up = hudMallows >= 0; hudMallows = s.mallows;
       hud.mallows.textContent = P.wallet(save) + s.mallows;
@@ -1815,7 +1820,9 @@ img{-webkit-user-drag:none;user-select:none}
           Sound.whew(); popup(['Whew!', 'Close!', 'Yikes!', 'Phew!'][Math.floor(Math.random() * 4)], C.x + 30, s.y - 30, { color: '#ff9bb0', size: 22 });
           break;
         case 'ceiling':
-          Sound.bonk(); if (Math.random() < 0.5) popup('bonk', C.x, s.y - 30, { size: 18, color: '#ffffff' });
+          Sound.bonk(); shake(2.5); P1.sy = 0.8; P1.sx = 1.18;
+          popup(['Bonk!', 'Ow!', 'Bonk!', 'Ceiling!'][s.ceilingTouches % 4], C.x + 52, s.y + 46, { size: 21, color: '#ffffff', vy: 0.5, life: 40, key: 'bonk' });
+          burst(C.x, s.y - 20, 5, 'star', 3);
           break;
         case 'hit':
           die(e.cause);
@@ -1823,7 +1830,7 @@ img{-webkit-user-drag:none;user-select:none}
       }
     }
     evs.length = 0;
-    if (s.score !== prevScore) onScoreChange();
+    if (s.score !== prevScore) onScoreChange(); else hudUpdate();
   }
 
   function onScoreChange() {

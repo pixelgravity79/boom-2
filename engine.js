@@ -16,7 +16,7 @@
     x: 112,            // flier's fixed horizontal position
     radius: 17,        // hitbox circle around the face (the hair is drawn bigger: hair doesn't count)
     gravity: 0.38, flap: -6.55, maxFall: 9.6,
-    ceiling: -70,      // soft ceiling above the visible top: you can't die up there, but pipes still extend
+    ceiling: 8,        // soft ceiling at the top of the play area: you bonk and stop, you never die up there
     pipeWidth: 70, spacing: 232, spawnX: 440,
     speed0: 2.55, speed1: 3.55,
     gap0: 184, gap1: 144,
@@ -200,7 +200,7 @@
     const c = config, p = nextPipe(s);
     return {
       tick: s.tick, y: +s.y.toFixed(2), velocity: +s.vy.toFixed(2), score: s.score, passed: s.passed, mallows: s.mallows,
-      dead: s.dead, cause: s.deathCause, shield: s.shield, speed: +s.speed.toFixed(3),
+      dead: s.dead, cause: s.deathCause, shield: s.shield, speed: +s.speed.toFixed(3), ceiling: s.ceilingTouches,
       nextPipe: p ? { distance: +(p.x - c.x).toFixed(2), kind: p.kind, gapTop: +(p.gy - p.g / 2).toFixed(2), gapBottom: +(p.gy + p.g / 2).toFixed(2) } : null,
     };
   }

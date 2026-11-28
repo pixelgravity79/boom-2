@@ -215,7 +215,7 @@ test('achievements are granted once and perks unlock by badge count', () => {
   const n = P.earnedCount(s);
   assert.ok(n >= 7, 'earned ' + n);
   assert.equal(P.perkUnlocked(s, 'bigHead'), true);
-  const again = P.applyRun(s, runOf({ score: 60, passed: 52, bestPerfectStreak: 6, nearMisses: 3 }));
+  const again = P.applyRun(s, runOf({ score: 58, passed: 52, bestPerfectStreak: 6, nearMisses: 3 })); // 58: not a tie with the best (a tie earns So Close)
   assert.equal(again.achievements.length, 0);
   assert.ok(P.grant(s, 'poke'));
   assert.equal(P.grant(s, 'poke'), null);
@@ -315,6 +315,41 @@ test('marshmallow shop: bank, buying, no double spend, survives saves and merges
   assert.equal(P.wallet(m), 10);
   // existing players: every marshmallow already collected counts
   assert.equal(P.wallet(P.sanitize({ stats: { mallows: 64 } })), 64);
+});
+
+test('Ceiling Inspector is reachable: the sky is bonkable at a relaxed tap rate, bonks add up across flights', () => {
+  assert.ok(C.ceiling >= 0, 'ceiling sits inside the play area, not off-screen');
+  // 5 taps a second reaches the ceiling well before the first pipe
+  const s = E.create(1); s.events = null;
+  for (let i = 0; i < 100 && !s.ceilingTouches; i++) E.step(s, i % 12 === 0);
+  assert.ok(s.ceilingTouches >= 1, 'bonked within 100 frames');
+  // three bonks and still clear the first pipe
+  const t = E.create(1); t.events = null;
+  let i = 0; while (t.ceilingTouches < 3 && i < 200) { E.step(t, i % 8 === 0); i++; }
+  while (!t.dead && t.passed < 1) E.step(t, E.policy(t));
+  assert.ok(!t.dead && t.passed >= 1);
+  const save = P.defaultSave();
+  P.applyRun(save, runOf({ ceilingTouches: 4 }));
+  const mid = P.applyRun(save, runOf({ ceilingTouches: 4 }));
+  assert.ok(!mid.achievements.some((a) => a.id === 'ceiling'), '8 so far');
+  const done = P.applyRun(save, runOf({ ceilingTouches: 2 }));
+  assert.equal(save.stats.bonks, 10);
+  assert.ok(done.achievements.some((a) => a.id === 'ceiling'));
+});
+
+test('So Close works even with every flier unlocked (one short of a new best)', () => {
+  const s = P.defaultSave();
+  P.applyRun(s, runOf({ score: 230, passed: 200 }));
+  assert.equal(P.nextUnlock(s), null, 'all score fliers unlocked');
+  const tie = P.applyRun(s, runOf({ score: 230 }));
+  assert.equal(tie.soClose, true);
+  assert.ok(tie.achievements.some((a) => a.id === 'soclose'));
+  const fresh = P.defaultSave();
+  P.applyRun(fresh, runOf({ score: 3 }));
+  assert.equal(P.applyRun(fresh, runOf({ score: 3 })).soClose, false, 'tiny bests do not count');
+  P.applyRun(fresh, runOf({ score: 20 }));
+  assert.equal(P.applyRun(fresh, runOf({ score: 12 })).soClose, false, 'not close');
+  assert.equal(P.applyRun(fresh, runOf({ score: 20 })).soClose, true, 'tied the best');
 });
 
 test('quips cover every outcome', () => {
