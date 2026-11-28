@@ -199,7 +199,7 @@ async function start(hot = {}) {
     const late = checkAchievements(save, run);
     for (const a of late) runUnlocked.push(a);
     store.save(save);
-    overTimer = kind === 'eagle' ? 1.6 : kind === 'train' ? 1.1 : 0.85;
+    overTimer = kind === 'eagle' ? 1.35 : kind === 'train' ? 1.1 : 0.85;
     mode = 'over-wait';
     ui.pendingOver = { kind, score: game.score, best: save.best, newBest: newBest && game.score > 0, corn: game.corn, unlocked: runUnlocked.slice(), bank: save.corn };
   }
@@ -257,7 +257,7 @@ async function start(hot = {}) {
     if (mode === 'play') {
       ui.hud(game.score, save.best, game.corn);
       worldSounds(t);
-      if (game.eagleWarn && now - lastBark > 1300) { sound.barkWarn(); lastBark = now; }   // keeps barking while it chases you
+      if (game.eagleWarn && now - lastBark > 750) { sound.barkWarn(); lastBark = now; }   // keeps barking while it chases you
     }
     if (mode === 'over-wait') {
       overTimer -= dt;

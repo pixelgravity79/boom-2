@@ -65,7 +65,7 @@ export class Dog {
 
   /** run: 0..1 gallop strength; t: seconds; pitch: lean (leap); happy: tail wag + tongue */
   pose(t, { run = 0, pitch = 0, happy = false } = {}) {
-    const w = t * 15;
+    const w = t * 19;   // quick little legs
     for (const L of this.legs) L.piv.rotation.x = Math.sin(w + L.phase) * 0.85 * run;
     this.body.position.y = Math.abs(Math.sin(w)) * 0.07 * run;
     this.body.rotation.x = pitch + Math.sin(w * 2) * 0.04 * run;

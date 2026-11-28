@@ -12,6 +12,7 @@ export class Game {
     this.t = 0;
     this.tick = 0;
     this.eagleWarn = false;
+    this.dog = null;   // row of the chasing dog while it is after you, else null
     this.state = 'ready'; // ready -> playing -> dead
     this.p = { x: 0, r: 0, face: 'f', hop: null, log: null, bumpT: -9, bumpUntil: 0, bumpDir: 'f', lastMoveT: 0 };
     this.queue = [];
@@ -88,7 +89,16 @@ export class Game {
     const behind = this.cam - pr;
     if (!this.eagleWarn && behind > C.EAGLE_WARN_MARGIN) { this.eagleWarn = true; this.events.push({ type: 'eagleWarn' }); }
     else if (this.eagleWarn && behind < C.EAGLE_WARN_MARGIN - 0.6) { this.eagleWarn = false; this.events.push({ type: 'eagleWarnEnd' }); }
-    if (behind > C.EAGLE_MARGIN) this.die('eagle');
+    // the dog: sprints after you while the warning is on, falls back once you get going again
+    if (this.eagleWarn) {
+      if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;
+      this.dog += C.DOG_SPEED * dt;
+      if (this.dog >= pr - C.DOG_POUNCE) return this.die('eagle', { dogR: this.dog });
+    } else if (this.dog !== null) {
+      this.dog -= C.DOG_SPEED * 0.8 * dt;
+      if (this.dog < pr - C.DOG_START - 2) this.dog = null;
+    }
+    if (behind > C.EAGLE_MARGIN) this.die('eagle', { dogR: this.dog === null ? pr - C.DOG_START : this.dog });
   }
 
   /** Take the events produced since the last call. */

@@ -144,7 +144,10 @@ export const INPUT_EXPIRE = 0.4;      // a buffered move older than this is drop
 
 // 'eagle' is the chaser. Since v4 it is drawn as the dog from the photo; the names stay so saves and tests keep working.
 export const EAGLE_MARGIN = 4.3;      // fall this many rows behind the pressure line and the eagle comes
-export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind it starts circling (warning)
+export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind, the dog comes after you (warning)
+export const DOG_SPEED = 3.6;         // rows / second: the dog sprints
+export const DOG_START = 9.5;         // it appears this many rows behind you, just off the top of the screen
+export const DOG_POUNCE = 1.5;        // and pounces from this close
 export const CAM_FOLLOW = 3.2;        // how fast the camera catches up with a player ahead of it
 export const TRAIN_START = WRAP + 3;  // trains spawn this far off to the side
 export const TRAIN_WARN = 1.25;       // minimum seconds of warning lights before a train arrives
@@ -499,6 +502,7 @@ export class Game {
     this.t = 0;
     this.tick = 0;
     this.eagleWarn = false;
+    this.dog = null;   // row of the chasing dog while it is after you, else null
     this.state = 'ready'; // ready -> playing -> dead
     this.p = { x: 0, r: 0, face: 'f', hop: null, log: null, bumpT: -9, bumpUntil: 0, bumpDir: 'f', lastMoveT: 0 };
     this.queue = [];
@@ -575,7 +579,16 @@ export class Game {
     const behind = this.cam - pr;
     if (!this.eagleWarn && behind > C.EAGLE_WARN_MARGIN) { this.eagleWarn = true; this.events.push({ type: 'eagleWarn' }); }
     else if (this.eagleWarn && behind < C.EAGLE_WARN_MARGIN - 0.6) { this.eagleWarn = false; this.events.push({ type: 'eagleWarnEnd' }); }
-    if (behind > C.EAGLE_MARGIN) this.die('eagle');
+    // the dog: sprints after you while the warning is on, falls back once you get going again
+    if (this.eagleWarn) {
+      if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;
+      this.dog += C.DOG_SPEED * dt;
+      if (this.dog >= pr - C.DOG_POUNCE) return this.die('eagle', { dogR: this.dog });
+    } else if (this.dog !== null) {
+      this.dog -= C.DOG_SPEED * 0.8 * dt;
+      if (this.dog < pr - C.DOG_START - 2) this.dog = null;
+    }
+    if (behind > C.EAGLE_MARGIN) this.die('eagle', { dogR: this.dog === null ? pr - C.DOG_START : this.dog });
   }
 
   /** Take the events produced since the last call. */
@@ -1140,6 +1153,31 @@ test('the eagle circles (warning event) before it strikes', () => {
   for (let i = 0; i < 120 * 30 && g.state === 'playing'; i++) { g.step(C.DT); seen.push(...g.drainEvents()); }
   const warn = seen.findIndex((e) => e.type === 'eagleWarn'), death = seen.findIndex((e) => e.type === 'death' && e.kind === 'eagle');
   assert(warn >= 0 && death > warn, `warn ${warn} death ${death}`);
+});
+test('the dog sprints: about 2 s after the warning it catches a chicken that stands still', () => {
+  const g = custom({});
+  g.input('f');
+  let warnT = null;
+  for (let i = 0; i < 120 * 30 && g.state === 'playing'; i++) {
+    g.step(C.DT);
+    for (const e of g.drainEvents()) if (e.type === 'eagleWarn' && warnT === null) warnT = g.t;
+  }
+  const took = g.t - warnT;
+  assert(g.death && g.death.kind === 'eagle', 'not caught');
+  assert(took > 1.5 && took < 3, 'caught ' + took.toFixed(2) + ' s after the warning');
+  assert(g.death.dogR >= g.death.r - C.DOG_POUNCE - 0.05, 'pounced from too far: ' + (g.death.r - g.death.dogR).toFixed(2));
+});
+test('hopping on when the dog comes makes it fall back', () => {
+  const g = custom({});
+  g.input('f');
+  let i = 0;
+  for (; i < 120 * 30 && !g.eagleWarn; i++) g.step(C.DT);
+  assert(g.eagleWarn && g.dog !== null, 'no chase');
+  for (let k = 0; k < 4; k++) { g.input('f'); stepFor(g, 0.2); }
+  assert(g.state === 'playing' && !g.eagleWarn, 'still chased: ' + g.state);
+  const d0 = g.p.r - g.dog;
+  stepFor(g, 0.5);
+  assert(g.dog === null || g.p.r - g.dog > d0, 'dog did not fall back');
 });
 // Grok F1 / ChatGPT F11
 test('a landing 0.25 past a log end still holds (documented tolerance)', () => {

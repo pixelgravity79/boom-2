@@ -103,8 +103,8 @@ export class Sound {
     this.tone({ type: 'square', f0: 340 * pitch, f1: 185 * pitch, dur: 0.11, vol: vol * 0.45, at });
     this.tone({ type: 'sawtooth', f0: 540 * pitch, f1: 260 * pitch, dur: 0.08, vol: vol * 0.3, at });
   }
-  barkWarn() { this.bark(0, 0.05, 1.04); this.bark(0.19, 0.045, 1.1); }   // the dog, somewhere behind you
-  pounce() { this.bark(0, 0.15); this.bark(0.17, 0.15, 1.08); this.noise({ dur: 0.2, vol: 0.3, f0: 380, at: 0.86 }); this.squawk(0.88); }
+  barkWarn() { this.bark(0, 0.07, 1.04); this.bark(0.16, 0.065, 1.1); }   // the dog, right behind you
+  pounce() { this.bark(0, 0.15); this.bark(0.14, 0.15, 1.08); this.noise({ dur: 0.2, vol: 0.3, f0: 380, at: 0.46 }); this.squawk(0.48); }
   best() { [523, 659, 784, 1047].forEach((f, i) => this.tone({ type: 'square', f0: f, dur: 0.14, vol: 0.06, at: i * 0.09 })); }
   gameOver() { [392, 330, 262].forEach((f, i) => this.tone({ type: 'triangle', f0: f, dur: 0.22, vol: 0.1, at: 0.25 + i * 0.16 })); }
 

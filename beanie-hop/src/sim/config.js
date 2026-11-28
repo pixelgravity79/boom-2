@@ -22,7 +22,10 @@ export const INPUT_EXPIRE = 0.4;      // a buffered move older than this is drop
 
 // 'eagle' is the chaser. Since v4 it is drawn as the dog from the photo; the names stay so saves and tests keep working.
 export const EAGLE_MARGIN = 4.3;      // fall this many rows behind the pressure line and the eagle comes
-export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind it starts circling (warning)
+export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind, the dog comes after you (warning)
+export const DOG_SPEED = 3.6;         // rows / second: the dog sprints
+export const DOG_START = 9.5;         // it appears this many rows behind you, just off the top of the screen
+export const DOG_POUNCE = 1.5;        // and pounces from this close
 export const CAM_FOLLOW = 3.2;        // how fast the camera catches up with a player ahead of it
 export const TRAIN_START = WRAP + 3;  // trains spawn this far off to the side
 export const TRAIN_WARN = 1.25;       // minimum seconds of warning lights before a train arrives

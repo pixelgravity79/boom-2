@@ -229,6 +229,7 @@ export class Renderer {
     let focusZ = (playing ? game.cam : pos.r) + chickenScreenUp / Math.sin(PITCH);
     let focusX = w < 12 ? THREE.MathUtils.clamp(pos.x * 0.45, -1.1, 1.1) : pos.x * 0.15;
     if (mode === 'title') { focusZ = pos.r + 0.25; focusX = pos.x; }
+    if (mode === 'play' && !death && game.dog !== null) focusZ = Math.min(focusZ, pos.r - 0.8);   // pan back: watch the dog coming
     if (death) { focusZ = death.r + 0.27 * h / this.zoom / Math.sin(PITCH); focusX = death.x * 0.6 + focusX * 0.4; } // chicken in the top third, clear of the game-over card
     const follow = 1 - Math.exp(-dt * (mode === 'title' ? 6 : 7));
     this.camZ += (focusZ - this.camZ) * follow;
@@ -266,18 +267,13 @@ export class Renderer {
   /** The chase: while the eagle warning is on, the dog closes in from behind; get away and it trots off. */
   updateDog(game, pos, t, dt) {
     const D = this.dog, s = this.dogState;
-    if (game.eagleWarn) {
-      const behind = game.cam - pos.r;
-      const gap = 0.9 + Math.max(0, C.EAGLE_MARGIN - behind) * 2.2;   // rows between dog and chicken
-      if (!s.active) { s.active = true; s.z = pos.r - 8; s.x = pos.x; }
-      s.z += (pos.r - gap - s.z) * (1 - Math.exp(-4 * dt));
-      s.x += (pos.x - s.x) * (1 - Math.exp(-3 * dt));
-      s.away = false;
-    } else if (s.active) {
-      s.away = true;
-      s.z -= 6 * dt;
-      if (s.z < pos.r - 11) s.active = false;
-    }
+    if (game.dog !== null) {                       // the sim owns where the dog is; this only draws it
+      const ahead = (t - game.t) * C.DOG_SPEED * (game.eagleWarn ? 1 : -0.8);
+      if (!s.active) { s.active = true; s.x = pos.x; }
+      s.z = game.dog + ahead;
+      s.x += (pos.x - s.x) * (1 - Math.exp(-6 * dt));
+      s.away = !game.eagleWarn;
+    } else s.active = false;
     D.root.visible = s.active;
     if (!s.active) return;
     D.root.position.set(s.x, this.groundAt(game, s.z), s.z);
@@ -288,15 +284,16 @@ export class Renderer {
   /** Caught: it runs up, leaps, and lands standing over the squashed chicken, tail going. */
   animateDog(death, k, t, dt, baseY) {
     const D = this.dog, s = this.dogState, ch = this.chicken;
-    const RUN = 0.35, LEAP = 0.42, cz = death.r, cx = death.x;
+    const cz = death.r, cx = death.x;
     if (s.deathT !== death.t) {
       s.deathT = death.t;
-      s.startZ = s.active ? Math.min(s.z, cz - 1.5) : cz - 6;
+      s.startZ = Math.min(death.dogR !== undefined && death.dogR !== null ? death.dogR : cz - 6, cz - C.DOG_POUNCE);
       s.startX = s.active ? s.x : cx;
       s.landed = false;
       s.active = true;
     }
-    const takeoff = cz - 1.6, landZ = cz - 0.85;   // lands just behind, so the chicken's face peeks out from under it
+    const takeoff = cz - C.DOG_POUNCE, landZ = cz - 0.85;   // lands just behind, so the chicken's face peeks out from under it
+    const RUN = Math.max(0, (takeoff - s.startZ) / C.DOG_SPEED), LEAP = 0.34;
     let x = cx, z, y = baseY, run = 1, pitch = 0, happy = false;
     if (k < RUN) {
       const e = k / RUN;

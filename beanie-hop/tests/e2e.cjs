@@ -130,8 +130,8 @@ const chickenOnScreen = (page) => page.evaluate(() => {
     });
     await check('standing still: the dog chases from behind (warning), then pounces', async () => {
       await page.evaluate(() => { BeanieHop.restart(21); BeanieHop.move('f'); BeanieHop.timeScale(6); });
-      await page.waitForFunction(() => document.getElementById('vignette').classList.contains('danger') || BeanieHop.mode !== 'play', null, { timeout: 15000 });
-      await page.waitForTimeout(400);
+      await page.waitForFunction(() => { const on = document.getElementById('vignette').classList.contains('danger') || BeanieHop.mode !== 'play'; if (on) BeanieHop.timeScale(1); return on; }, null, { timeout: 15000, polling: 'raf' });
+      await page.waitForTimeout(300);
       const s = await page.evaluate(() => { const r = BeanieHop.renderer; return { mode: BeanieHop.mode, danger: document.getElementById('vignette').classList.contains('danger'), dog: r.dog.root.visible, dogZ: r.dog.root.position.z, chickenZ: r.chicken.root.position.z }; });
       assert(s.mode === 'play' && s.danger, 'no warning before: ' + JSON.stringify(s));
       assert(s.dog && s.dogZ < s.chickenZ, 'the dog should be chasing from behind: ' + JSON.stringify(s));

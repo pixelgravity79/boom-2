@@ -344,6 +344,31 @@ test('the eagle circles (warning event) before it strikes', () => {
   const warn = seen.findIndex((e) => e.type === 'eagleWarn'), death = seen.findIndex((e) => e.type === 'death' && e.kind === 'eagle');
   assert(warn >= 0 && death > warn, `warn ${warn} death ${death}`);
 });
+test('the dog sprints: about 2 s after the warning it catches a chicken that stands still', () => {
+  const g = custom({});
+  g.input('f');
+  let warnT = null;
+  for (let i = 0; i < 120 * 30 && g.state === 'playing'; i++) {
+    g.step(C.DT);
+    for (const e of g.drainEvents()) if (e.type === 'eagleWarn' && warnT === null) warnT = g.t;
+  }
+  const took = g.t - warnT;
+  assert(g.death && g.death.kind === 'eagle', 'not caught');
+  assert(took > 1.5 && took < 3, 'caught ' + took.toFixed(2) + ' s after the warning');
+  assert(g.death.dogR >= g.death.r - C.DOG_POUNCE - 0.05, 'pounced from too far: ' + (g.death.r - g.death.dogR).toFixed(2));
+});
+test('hopping on when the dog comes makes it fall back', () => {
+  const g = custom({});
+  g.input('f');
+  let i = 0;
+  for (; i < 120 * 30 && !g.eagleWarn; i++) g.step(C.DT);
+  assert(g.eagleWarn && g.dog !== null, 'no chase');
+  for (let k = 0; k < 4; k++) { g.input('f'); stepFor(g, 0.2); }
+  assert(g.state === 'playing' && !g.eagleWarn, 'still chased: ' + g.state);
+  const d0 = g.p.r - g.dog;
+  stepFor(g, 0.5);
+  assert(g.dog === null || g.p.r - g.dog > d0, 'dog did not fall back');
+});
 // Grok F1 / ChatGPT F11
 test('a landing 0.25 past a log end still holds (documented tolerance)', () => {
   const lane = { type: 'river', dir: 1, speed: 0, movers: [{ x0: 0, len: 3, kind: 'log' }] };
