@@ -872,20 +872,44 @@
     shake(cause === 'ground' ? 9 : 12); flash(0.55, '#ffffff'); haptic([40, 30, 60]);
     burst(C.x, s.y, 8, 'feather', 5); burst(C.x, s.y, 10, 'star', 5);
     // record the run right away (never lose progress to a closed tab)
+    const rec = recordFlight(cause);
+    if (rec) { runInfo = rec.info; lastRun = rec.run; }
+  }
+
+  /** Save a finished flight (a crash or a quit) into the progress. Never records the same flight twice. */
+  function recordFlight(cause) {
+    if (s.recorded) return null;
+    s.recorded = true;
     const run = {
       score: s.score, passed: s.passed, mallows: s.mallows, perfects: s.perfects, bestPerfectStreak: s.bestPerfectStreak,
       nearMisses: s.nearMisses, flaps: P.playerFlaps(s.flapTicks), ceilingTouches: s.ceilingTouches, deathCause: cause, ticks: s.tick,
       character: char.id, mode: runMode, date: runDate, flapTicks: s.flapTicks.slice(), shieldSaves, beatGhost,
     };
     const prevDaily = save.daily.date === runDate ? save.daily.best : 0, bankBefore = P.wallet(save);
-    runInfo = P.applyRun(save, run);
-    runInfo.bankBefore = bankBefore;
-    runInfo.prevDaily = prevDaily;
-    lastRun = run;
+    const info = P.applyRun(save, run);
+    info.bankBefore = bankBefore;
+    info.prevDaily = prevDaily;
     persist();
     recentScores.push(run.score); if (recentScores.length > 6) recentScores.shift();
-    if (runInfo.achievements.length) sessionNew.badges += runInfo.achievements.length;
-    for (const id of runInfo.unlocked) sessionNew.chars.add(id);
+    if (info.achievements.length) sessionNew.badges += info.achievements.length;
+    for (const id of info.unlocked) sessionNew.chars.add(id);
+    return { run, info };
+  }
+
+  /** Pause -> Restart / Home, or closing the page mid-flight: the flight still counts. No game-over screen, so news arrives as toasts. */
+  function quitFlight(quiet) {
+    if (!(mode === 'play' || mode === 'paused' || mode === 'countdown') || s.tick === 0) return;
+    const rec = recordFlight('quit');
+    if (!rec || quiet) return;
+    const { run, info } = rec, daily = run.mode === 'daily';
+    if (!bestToastDone && run.score > 0 && (daily ? run.score > info.prevDaily : info.newBest)) toast(daily ? 'New daily best!' : 'New personal best!', run.score + ' points', '\u{1F3C6}');
+    for (const a of info.achievements) toast('Badge earned', a.title, a.icon);
+    for (const p of info.perks) toast('Perk unlocked', p.title + ' (Settings)', '\u2728');
+    announceShop(info);
+  }
+  function announceShop(info) {
+    const bank = P.wallet(save);
+    for (const c of P.SHOP_CHARS) if (!save.unlocked.includes(c.id) && info.bankBefore < c.cost && bank >= c.cost) { toast('Enough marshmallows!', 'Buy ' + c.name + ' in Fliers', '\u{1F6CD}\uFE0F'); sessionNew.chars.add(c.id); }
   }
 
   function showOver() {
@@ -918,7 +942,7 @@
     $('overNext').innerHTML = nxt ? 'Next flier at <b>' + nxt.unlockAt + '</b> · ' + Math.max(0, nxt.unlockAt - save.best) + ' to go'
       : cheapest ? (bank >= cheapest.cost ? '<b>Enough marshmallows for ' + cheapest.name + '!</b>' : cheapest.name + ' costs ' + cheapest.cost + ' marshmallows')
       : daily ? 'Daily Flight resets at midnight. Same course for everyone.' : 'Every flier unlocked. <b>Legend.</b>';
-    for (const c of forSale) if (info.bankBefore < c.cost && bank >= c.cost) { toast('Enough marshmallows!', 'Buy ' + c.name + ' in Fliers', '\u{1F6CD}\uFE0F'); sessionNew.chars.add(c.id); }
+    announceShop(info);
     // quip, with a pep talk if the last few runs were rough
     let q = P.quip(run, save, info);
     if (recentScores.length >= 5 && recentScores.slice(-5).every((v) => v < 3)) q = ['Deep breaths. Pipes can smell fear.', 'Tiny taps. Trust the flap.', 'Try tapping a little later. Gravity is your friend.'][Math.floor(Math.random() * 3)];
@@ -1421,8 +1445,15 @@
   }
   $('pauseBtn').addEventListener('click', () => { Sound.click(); pause(); });
   $('resumeBtn').addEventListener('click', () => { Sound.click(); resume(); });
-  $('restartBtn').addEventListener('click', () => { Sound.click(); newRun(runMode === 'daily'); P1.dispY = 300; setMode('ready'); $('ready').querySelector('.tips').hidden = true; });
-  $('homeBtn').addEventListener('click', () => { Sound.click(); goTitle(); });
+  $('restartBtn').addEventListener('click', () => {
+    Sound.click(); quitFlight();
+    newRun(runMode === 'daily'); P1.dispY = 300; setMode('ready'); $('ready').querySelector('.tips').hidden = true;
+    if (save.pendingReveal.length) setTimeout(runReveals, 500);
+  });
+  $('homeBtn').addEventListener('click', () => { Sound.click(); quitFlight(); goTitle(); if (save.pendingReveal.length) setTimeout(runReveals, 700); });
+  // closing the tab or app mid-flight counts too (saved synchronously); a page restored from the back/forward cache goes home
+  window.addEventListener('pagehide', () => quitFlight(true));
+  window.addEventListener('pageshow', (e) => { if (e.persisted && s.recorded && (mode === 'play' || mode === 'paused' || mode === 'countdown')) goTitle(); });
   for (const [id, key] of [['pSfx', 'sfx'], ['pMusic', 'music']]) $(id).addEventListener('change', (e) => { save.settings[key] = e.target.checked; applySettings(); persist(); syncTogs($('pause')); });
 
   function goTitle() {
@@ -1548,7 +1579,7 @@
     $('revealLater').addEventListener('click', () => { Sound.click(); queue.length ? next() : close(); });
     function afterUse() {
       closeSheet();
-      if (mode === 'over' || mode === 'dying') { newRun(runMode === 'daily'); P1.dispY = 300; P1.dispX = C.x; setMode('ready'); $('ready').querySelector('.tips').hidden = true; }
+      if (mode === 'over' || mode === 'dying' || mode === 'ready') { newRun(runMode === 'daily'); P1.dispY = 300; P1.dispX = C.x; setMode('ready'); $('ready').querySelector('.tips').hidden = true; }
       else refreshTitle();
     }
     return { open, skipOrUse() { if (phase === 'charge') burstNow(); else if (phase === 'shown') $('revealUse').click(); }, later() { if (phase === 'shown') $('revealLater').click(); }, get open_() { return !el.hidden; } };
@@ -1632,7 +1663,7 @@
     for (const p of P.PERKS) { const ok = P.perkUnlocked(save, p.id); h += '<label class="tog' + (ok ? '' : ' locked') + '"><input type="checkbox" data-set="' + p.id + '"' + (save.settings[p.id] && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>' + p.title + '<small>' + (ok ? p.desc : 'Earn ' + p.needs + ' badges to unlock') + '</small></span></label>'; }
     h += '<label class="tog"><input type="checkbox" data-fps' + (fpsShow ? ' checked' : '') + '><span>Show FPS<small>Frame-rate meter for the curious</small></span></label></div>';
     h += '<h3 class="set-h">How to play</h3><p class="about">Tap, click or press <b>Space</b> to flap. Fly through the gaps. <b>Only your face counts</b> for crashes; the hair is decorative. Golden marshmallows are <b>+1</b> and go in your bank to buy shop fliers, bubbles save you from one crash, bobbing teal pipes move, and purple chompers bite. A new flier unlocks every <b>50 points</b>. <b>Daily Flight</b> is the same course for everyone each day, with a ghost of your best try.</p>';
-    h += '<h3 class="set-h">Your progress</h3><p class="about">' + save.stats.runs + ' flights · ' + save.stats.totalScore + ' total points · ' + save.stats.mallows + ' marshmallows · ' + Math.round(save.stats.ticks / 3600) + ' min airborne. Saved on this device' + (Cloud.ref ? ' and to your Claude account' : '') + '.</p>';
+    h += '<h3 class="set-h">Your progress</h3><p class="about">' + save.stats.runs + ' flights · ' + save.stats.totalScore + ' total points · ' + save.stats.mallows + ' marshmallows · ' + Math.round(save.stats.ticks / 3600) + ' min airborne (every flight counts, even ones you quit). Saved on this device' + (Cloud.ref ? ' and to your Claude account' : '') + '.</p>';
     h += '<div class="danger-row"><button class="btn btn-danger" id="resetBtn">Reset progress</button></div>';
     return h;
   }

@@ -237,6 +237,47 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     await ctx.close();
   }
 
+  console.log('\nQuitting counts as a flight');
+  {
+    const { ctx, page, errors } = await openGame(browser, url, devices['iPhone 13']);
+    const flyTo = async (n) => {
+      await page.click('#playBtn', { force: true }); await tapStage(page);
+      await page.evaluate(() => { FlappyLab.autopilot(true); FlappyLab.timeScale(4); });
+      await page.waitForFunction((k) => FlappyLab.live().score >= k, n, { timeout: 60000 });
+      await page.evaluate(() => { FlappyLab.timeScale(1); });
+      await page.click('#pauseBtn');
+      await page.evaluate(() => FlappyLab.autopilot(false));
+    };
+    await check('Pause -> Home saves the flight: counted, best and marshmallows kept, toasts shown', async () => {
+      await flyTo(4);
+      const score = await page.evaluate(() => FlappyLab.live().score);
+      await page.click('#homeBtn');
+      const s = await page.evaluate(() => FlappyLab.save());
+      ok(s.stats.runs === 1 && s.best === score, JSON.stringify({ runs: s.stats.runs, best: s.best, score }));
+      ok(!!s.achievements.liftoff, 'first-flight badge');
+      ok(+(await page.textContent('#titleBest')) === score, 'title shows the new best');
+      await page.waitForSelector('.toast', { timeout: 3000 });
+    });
+    await check('Pause -> Restart counts too and starts a fresh flight', async () => {
+      await flyTo(1);
+      await page.click('#restartBtn');
+      const s = await page.evaluate(() => FlappyLab.save());
+      ok(s.stats.runs === 2, 'runs ' + s.stats.runs);
+      ok((await page.evaluate(() => FlappyLab.mode())) === 'ready' && (await page.evaluate(() => FlappyLab.live().tick)) === 0, 'fresh flight waiting for takeoff');
+    });
+    await check('closing or leaving the page mid-flight still counts', async () => {
+      await tapStage(page);
+      await page.evaluate(() => FlappyLab.autopilot(true));
+      await page.waitForTimeout(600);
+      await page.goto('about:blank');
+      await page.goto(url);
+      await page.waitForFunction(() => window.FlappyLab && FlappyLab.mode() === 'title');
+      ok((await page.evaluate(() => FlappyLab.save().stats.runs)) === 3, 'runs after leaving mid-flight');
+    });
+    await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
+    await ctx.close();
+  }
+
   console.log('\nSecret flier');
   {
     const seed = () => { if (sessionStorage.getItem('x')) return; sessionStorage.setItem('x', 1);

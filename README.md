@@ -40,6 +40,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 - Pickups: **golden marshmallows** (+1 point, and +1 in the shop bank) and **bubble shields** (survive one crash).
 - **Perfect** centre passes chain into streaks; hair-width near misses shout *Whew!*
 - Restart is one tap from the game-over screen.
+- Every flight counts: a crash, quitting from the pause menu (Restart or Home), or closing the game mid-flight all save the flight's score, marshmallows and stats. Crash-only badges (Speedrun to the Floor, So Close) still need a real crash.
 
 **World:** parallax mountains, lake, camp cabin and pine forest; the day turns to sunset, night (stars, moon, fireflies, shooting stars, a marshmallow-stealing UFO) and dawn as you fly; hot-air balloons and geese by day. The title screen matches your real clock.
 
@@ -66,9 +67,9 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ## Test and build
 
 ```sh
-node test.js              # 32 engine + progression tests (no dependencies)
+node test.js              # 33 engine + progression tests (no dependencies)
 npm install               # once, for Playwright
-node tests/e2e.js         # 39 browser checks against index.html
+node tests/e2e.js         # 43 browser checks against index.html
 node build.js             # -> dist/index.html, dist/artifact.html
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```

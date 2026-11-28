@@ -414,6 +414,21 @@ test('secret flier: unlocks the moment every badge is earned, by any route', () 
   assert.equal(P.CHAR_BY_ID.director.sprite, 'char8');
 });
 
+test('a quit flight counts as a flight, but never as a crash', () => {
+  const s = P.defaultSave();
+  const info = P.applyRun(s, runOf({ score: 12, passed: 11, mallows: 3, deathCause: 'quit' }));
+  assert.equal(s.stats.runs, 1); assert.equal(s.best, 12); assert.equal(P.wallet(s), 3);
+  assert.ok(info.newBest);
+  assert.ok(info.achievements.some((a) => a.id === 'liftoff') && info.achievements.some((a) => a.id === 'ten'));
+  // crash-only badges
+  assert.ok(!P.applyRun(s, runOf({ score: 0, flaps: 0, deathCause: 'quit' })).achievements.some((a) => a.id === 'gravity'), 'quitting after takeoff is not a speedrun to the floor');
+  assert.equal(P.applyRun(s, runOf({ score: 11, deathCause: 'quit' })).soClose, false, 'quitting 1 below the best is not so close');
+  assert.equal(P.applyRun(s, runOf({ score: 11, deathCause: 'pipe-top' })).soClose, true, 'crashing there is');
+  // flight-count badges include quits
+  for (let i = 0; i < 25; i++) P.applyRun(s, runOf({ deathCause: 'quit' }));
+  assert.ok(s.achievements.persist);
+});
+
 test('quips cover every outcome', () => {
   const s = P.defaultSave();
   const cases = [runOf({ flaps: 0 }), runOf({ deathCause: 'pipe-top' }), runOf({ deathCause: 'pipe-bottom', character: 'legend' }), runOf({ score: 49 })];

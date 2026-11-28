@@ -72,7 +72,7 @@
   /* Achievements. `run` checks receive the finished run summary and the save after stats were applied. */
   const ACHIEVEMENTS = [
     { id: 'liftoff', icon: '\u{1F6EB}', title: 'Liftoff', desc: 'Finish your first flight.', run: (r) => true },
-    { id: 'gravity', icon: '\u{1FAA8}', title: 'Speedrun to the Floor', desc: 'Take off, then crash without flapping again.', run: (r) => r.flaps === 0 },
+    { id: 'gravity', icon: '\u{1FAA8}', title: 'Speedrun to the Floor', desc: 'Take off, then crash without flapping again.', run: (r) => r.flaps === 0 && r.deathCause !== 'quit' },
     { id: 'ten', icon: '\u{1F51F}', title: 'Double Digits', desc: 'Score 10 in one flight.', run: (r) => r.score >= 10 },
     { id: 'twentyfive', icon: '\u{1F31F}', title: 'Quarter Century', desc: 'Score 25 in one flight.', run: (r) => r.score >= 25 },
     { id: 'night', icon: '\u{1F989}', title: 'Night Owl', desc: 'Fly until the stars come out (pass 30 pipes).', run: (r) => r.passed >= 30 },
@@ -264,7 +264,8 @@
     const prevDaily = run.mode === 'daily' && run.date && save.daily.date === run.date ? save.daily.best : 0;
     const shortOfUnlock = SCORE_CHARS.some((c) => c.unlockAt > 0 && run.score === c.unlockAt - 1 && prevBest < c.unlockAt);
     const nearBest = (best) => run.score >= 2 && (run.score === best || run.score === best - 1);
-    run.soClose = shortOfUnlock || nearBest(prevBest) || nearBest(prevDaily);
+    // quitting is never "so close": it has to be a crash
+    run.soClose = run.deathCause !== 'quit' && (shortOfUnlock || nearBest(prevBest) || nearBest(prevDaily));
     let dailyBest = false;
     if (run.mode === 'daily' && run.date) {
       if (save.daily.date !== run.date) save.daily = { date: run.date, best: 0, ghost: [], attempts: 0, character: char };
