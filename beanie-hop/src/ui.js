@@ -16,7 +16,7 @@ const DEATHS = {
   train: { title: 'TOOT TOOT!', quips: ['That train had places to be.', 'The bells were ringing for a reason.', 'Next stop: the great coop in the sky.', 'He really thought he had that.'] },
   splash: { title: 'SPLASH!', quips: ["Can't swim. Never could.", 'Chickens and rivers: not friends.', 'The beanie is not waterproof.', 'One more hop, he said.'] },
   swept: { title: 'SWEPT AWAY!', quips: ['Rode that log a bit too long.', 'Off to see the ocean, apparently.', 'He has left the premises.'] },
-  eagle: { title: 'SNATCHED!', quips: ['Too slow! The eagle was hungry.', 'Standing still is not a strategy.', 'Air mail, one chicken.', 'Unexpected business trip.'] },
+  eagle: { title: 'POUNCED!', quips: ['The dog wanted to play.', 'Caught by the fluffiest predator.', 'Good dog. Bad timing.', 'Should have kept hopping.', 'Pinned. Licked. Defeated.'] },   // the chaser is a dog
 };
 
 export class UI {
@@ -42,7 +42,8 @@ export class UI {
     this.lastScore = -1;
   }
 
-  setPortrait(url) { this.el.portrait.src = url; }
+  setPortrait(url) { this.portraitUrl = url; this.el.portrait.src = url; }
+  setDogPortrait(url) { this.dogPortraitUrl = url; }
   loaded() { this.el.loading.classList.add('gone'); setTimeout(() => this.el.loading.remove(), 400); }
 
   setToggles(sfx, music) {
@@ -159,6 +160,7 @@ export class UI {
 
   gameOver({ kind, score, best, newBest, corn, unlocked }) {
     const d = DEATHS[kind] || DEATHS.car;
+    this.el.portrait.src = kind === 'eagle' && this.dogPortraitUrl ? this.dogPortraitUrl : this.portraitUrl;   // the dog gets its moment
     this.el['over-title'].textContent = d.title;
     this.el.quip.textContent = d.quips[Math.floor(Math.random() * d.quips.length)];
     this.el['over-score'].textContent = score;

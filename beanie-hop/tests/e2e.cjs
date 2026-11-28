@@ -128,15 +128,20 @@ const chickenOnScreen = (page) => page.evaluate(() => {
       const s = await page.evaluate(() => ({ mode: BeanieHop.mode, r: BeanieHop.game.p.r, score: BeanieHop.game.score }));
       assert(s.mode === 'play' && s.r === 0 && s.score === 0, JSON.stringify(s));
     });
-    await check('standing still: the eagle warning shows before the eagle strikes', async () => {
+    await check('standing still: the dog chases from behind (warning), then pounces', async () => {
       await page.evaluate(() => { BeanieHop.restart(21); BeanieHop.move('f'); BeanieHop.timeScale(6); });
       await page.waitForFunction(() => document.getElementById('vignette').classList.contains('danger') || BeanieHop.mode !== 'play', null, { timeout: 15000 });
-      const s = await page.evaluate(() => ({ mode: BeanieHop.mode, danger: document.getElementById('vignette').classList.contains('danger') }));
+      await page.waitForTimeout(400);
+      const s = await page.evaluate(() => { const r = BeanieHop.renderer; return { mode: BeanieHop.mode, danger: document.getElementById('vignette').classList.contains('danger'), dog: r.dog.root.visible, dogZ: r.dog.root.position.z, chickenZ: r.chicken.root.position.z }; });
       assert(s.mode === 'play' && s.danger, 'no warning before: ' + JSON.stringify(s));
+      assert(s.dog && s.dogZ < s.chickenZ, 'the dog should be chasing from behind: ' + JSON.stringify(s));
       await page.waitForFunction(() => BeanieHop.game.death, null, { timeout: 15000 });
       const d = await page.evaluate(() => ({ kind: BeanieHop.game.death.kind, danger: document.getElementById('vignette').classList.contains('danger') }));
       await page.evaluate(() => BeanieHop.timeScale(1));
       assert(d.kind === 'eagle' && !d.danger, JSON.stringify(d));
+      await page.waitForFunction(() => BeanieHop.mode === 'over', null, { timeout: 8000 });
+      const end = await page.evaluate(() => ({ title: document.getElementById('over-title').textContent, dog: BeanieHop.renderer.dog.root.visible, dz: BeanieHop.renderer.dog.root.position.z, cz: BeanieHop.renderer.chicken.root.position.z }));
+      assert(end.title === 'POUNCED!' && end.dog && Math.abs(end.dz - end.cz) < 1, 'dog did not land on the chicken: ' + JSON.stringify(end));
     });
     await check('achievements: reaching row 10 and dying unlock them, the game-over card lists them', async () => {
       const s = await page.evaluate(() => BeanieHop.save());

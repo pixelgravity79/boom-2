@@ -12,6 +12,9 @@ import { UI } from './ui.js';
 import * as store from './storage.js';
 import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize } from './progress.js';
 import { LOOKS } from './characters.js';
+import dogFace from '../assets/dog_head_front.webp';
+import dogFur from '../assets/dog_fur.webp';
+import dogPortrait from '../assets/dog_portrait.webp';
 
 const params = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 
@@ -24,7 +27,8 @@ async function loadCharacters() {
     await Promise.all(Object.entries(L.files).map(async ([k, url]) => { tex[k] = await load(url); }));
     chars[c.id] = { id: c.id, tex, meta: L.meta, look: L.look, portrait: L.portrait };
   }
-  return chars;
+  const dog = { face: await load(dogFace), fur: await load(dogFur) };
+  return { chars, dog };
 }
 
 function mergeHot(save, hot) { // progress carried over a republish of the page
@@ -46,8 +50,9 @@ async function start(hot = {}) {
 
   let renderer, chars;
   try {
-    chars = await loadCharacters();
-    renderer = new Renderer(canvas, { character: chars[save.selected] });
+    const loaded = await loadCharacters();
+    chars = loaded.chars;
+    renderer = new Renderer(canvas, { character: chars[save.selected], dog: loaded.dog });
   } catch (err) {
     document.getElementById('loading').textContent = 'This browser could not start 3D graphics (WebGL).';
     throw err;
@@ -55,7 +60,7 @@ async function start(hot = {}) {
 
   let game = null, mode = 'title', acc = 0, last = performance.now(), deathShownAt = 0, overTimer = 0;
   let newBestShown = false, runStartBest = save.best, autopilot = params.has('autopilot'), timeScale = 1;
-  let run = newRun(), runStartT = 0, runUnlocked = [];
+  let run = newRun(), runStartT = 0, runUnlocked = [], lastBark = 0;
   const trainActive = new Map();
 
   const ui = new UI({
@@ -81,6 +86,7 @@ async function start(hot = {}) {
     select: (id) => { if (select(save, id)) { wear(id); store.save(save); ui.shop(save, chars); } },
   });
   ui.setToggles(save.sfx, save.music);
+  ui.setDogPortrait(dogPortrait);
 
   function wear(id) {
     renderer.setCharacter(chars[id]);
@@ -169,7 +175,7 @@ async function start(hot = {}) {
         if (e.score >= 30 && game.t - runStartT <= 20) run.fast30 = true;
         if (!newBestShown && runStartBest > 0 && e.score > runStartBest) { newBestShown = true; ui.toast('NEW BEST!'); sound.best(); }
         changed = true;
-      } else if (e.type === 'eagleWarn') { ui.danger(true); sound.eagleWarn(); }
+      } else if (e.type === 'eagleWarn') { ui.danger(true); sound.barkWarn(); lastBark = performance.now(); }
       else if (e.type === 'eagleWarnEnd') ui.danger(false);
       else if (e.type === 'death') { ui.danger(false); onDeath(e.kind); }
     }
@@ -180,7 +186,7 @@ async function start(hot = {}) {
   function onDeath(kind) {
     if (kind === 'car') sound.splat();
     else if (kind === 'train') sound.trainHit();
-    else if (kind === 'eagle') sound.eagle();
+    else if (kind === 'eagle') sound.pounce();
     else sound.splash();
     if (navigator.vibrate) { try { navigator.vibrate(kind === 'train' ? [60, 40, 90] : 70); } catch { /* not allowed */ } }
     sound.setBell(false);
@@ -248,7 +254,11 @@ async function start(hot = {}) {
     if (n >= 40) acc = 0;
     const t = game.t + acc;
     handleEvents();
-    if (mode === 'play') { ui.hud(game.score, save.best, game.corn); worldSounds(t); }
+    if (mode === 'play') {
+      ui.hud(game.score, save.best, game.corn);
+      worldSounds(t);
+      if (game.eagleWarn && now - lastBark > 1300) { sound.barkWarn(); lastBark = now; }   // keeps barking while it chases you
+    }
     if (mode === 'over-wait') {
       overTimer -= dt;
       if (overTimer <= 0) { mode = 'over'; deathShownAt = performance.now(); ui.gameOver(ui.pendingOver); sound.gameOver(); }

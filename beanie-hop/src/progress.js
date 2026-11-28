@@ -29,7 +29,7 @@ export const ACHIEVEMENTS = [
   A('die_car', 'Pancake', 'Get flattened by a car', 3, (s, r) => !!r && r.death === 'car'),
   A('die_train', 'Wrong Platform', 'Get hit by a train', 3, (s, r) => !!r && r.death === 'train'),
   A('die_water', "Can't Swim", 'End up in the river', 3, (s, r) => !!r && (r.death === 'splash' || r.death === 'swept')),
-  A('die_eagle', 'Air Mail', 'Get carried off by the eagle', 3, (s, r) => !!r && r.death === 'eagle'),
+  A('die_eagle', 'Dog Pile', 'Get pounced on by the dog', 3, (s, r) => !!r && r.death === 'eagle'),   // id kept from the eagle days so saves stay valid
   A('games10', 'Regular', 'Play 10 games', 10, (s) => s.games >= 10, (s) => [s.games, 10]),
   A('games50', 'Hooked', 'Play 50 games', 25, (s) => s.games >= 50, (s) => [s.games, 50]),
   A('shopper', 'New Look', 'Unlock a new character', 5, (s) => s.owned.length >= 2),

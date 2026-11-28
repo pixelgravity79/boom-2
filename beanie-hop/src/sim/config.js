@@ -20,6 +20,7 @@ export const SWEPT_X = COL_MAX + 0.95; // ride a log this far out and you're gon
 export const QUEUE_MAX = 2;           // buffered inputs while mid-hop
 export const INPUT_EXPIRE = 0.4;      // a buffered move older than this is dropped
 
+// 'eagle' is the chaser. Since v4 it is drawn as the dog from the photo; the names stay so saves and tests keep working.
 export const EAGLE_MARGIN = 4.3;      // fall this many rows behind the pressure line and the eagle comes
 export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind it starts circling (warning)
 export const CAM_FOLLOW = 3.2;        // how fast the camera catches up with a player ahead of it

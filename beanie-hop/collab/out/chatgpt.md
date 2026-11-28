@@ -94,7 +94,8 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
 - **Achievements:** 20, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
-- **Build:** a single-file build, `dist/index.html`, of about 920 KB.
+- **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you fall behind, it chases you from behind, barking, during the warning, then runs, leaps and pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
+- **Build:** a single-file build, `dist/index.html`, of about 1.05 MB.
 - **Tests:**
   - `tests/progress.test.js`: 15 shop, achievement and save tests.
   - `tests/e2e.cjs`: 52 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
@@ -141,6 +142,7 @@ export const SWEPT_X = COL_MAX + 0.95; // ride a log this far out and you're gon
 export const QUEUE_MAX = 2;           // buffered inputs while mid-hop
 export const INPUT_EXPIRE = 0.4;      // a buffered move older than this is dropped
 
+// 'eagle' is the chaser. Since v4 it is drawn as the dog from the photo; the names stay so saves and tests keep working.
 export const EAGLE_MARGIN = 4.3;      // fall this many rows behind the pressure line and the eagle comes
 export const EAGLE_WARN_MARGIN = 3.0; // ...and this far behind it starts circling (warning)
 export const CAM_FOLLOW = 3.2;        // how fast the camera catches up with a player ahead of it
@@ -1411,7 +1413,12 @@ export class Chicken {
       p.rotation.x = -0.4 * e;
       if (k > 0.9) this.root.visible = false;
     } else if (death.kind === 'eagle') {
-      p.rotation.z = Math.sin(k * 20) * 0.3;   // wriggling in the talons; the eagle moves the root
+      // pinned under the dog (the chaser): squashed, face still peeking out toward the camera
+      const e = Math.min(1, k / 0.08);
+      p.scale.set(1 + 0.12 * e, 1 - 0.3 * e, 1 + 0.12 * e);
+      p.rotation.x = -0.32 * e;                 // knocked back: the face tips up toward the camera
+      p.rotation.z = Math.sin(k * 14) * 0.06;
+      this.root.rotation.y = 0;
     }
   }
 }

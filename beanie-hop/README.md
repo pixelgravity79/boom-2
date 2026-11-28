@@ -9,6 +9,7 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 **Characters and achievements:**
 - Three characters: **Beanie** (the original), **Red Tee** (50 corn) and **Pom-Pom** (100 corn), bought with corn in the Characters screen.
 - 20 achievements, each paying a corn bonus.
+- Fall behind and the family dog chases you down and pounces. In the code it's still called the "eagle".
 - Progress is saved in the browser, and older saves are upgraded automatically.
 
 **Controls:**
@@ -39,6 +40,7 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | face and beanie textures made from the photo |
 | `assets-src/*-photo.webp` | the original photos (Beanie, Red Tee, Pom-Pom) |
+| `tools/make_dog.py` | dog photo to the chaser's face and fur textures (rembg cut-out) |
 | `tools/make_face.py` | photo to head textures (MediaPipe landmarks and segmentation); `--prefix` and `--style knit` or `--style hair` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
 | `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `collab.test.js`, `e2e.cjs` (browser) |

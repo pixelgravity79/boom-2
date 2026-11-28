@@ -190,18 +190,3 @@ export const carriageGeo = (v) => cached('carriage' + v, () => {
   return b.build();
 });
 
-export const eagleParts = () => cached('eagle', () => {
-  const body = new VoxelBuilder();
-  body.box(0.56, 0.4, 0.95, 0, 0, 0, PAL.eagle);
-  body.box(0.44, 0.38, 0.42, 0, 0.18, 0.55, PAL.eagleHead);
-  body.box(0.16, 0.12, 0.22, 0, 0.24, 0.86, PAL.beakYellow);
-  body.box(0.07, 0.07, 0.04, 0.16, 0.36, 0.72, 0x111111);
-  body.box(0.07, 0.07, 0.04, -0.16, 0.36, 0.72, 0x111111);
-  body.box(0.5, 0.12, 0.34, 0, 0.12, -0.62, PAL.eagleHead);  // tail
-  body.box(0.1, 0.22, 0.1, 0.14, -0.2, 0.1, PAL.beakYellow); // talons
-  body.box(0.1, 0.22, 0.1, -0.14, -0.2, 0.1, PAL.beakYellow);
-  const wing = new VoxelBuilder();
-  wing.box(1.1, 0.08, 0.6, 0.55, 0, 0, PAL.eagleDark);
-  wing.box(0.4, 0.081, 0.36, 0.95, 0, -0.1, PAL.eagle);
-  return { body: body.build(), wing: wing.build() };
-});

@@ -95,7 +95,8 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
 - **Achievements:** 20, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
-- **Build:** a single-file build, `dist/index.html`, of about 920 KB.
+- **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you fall behind, it chases you from behind, barking, during the warning, then runs, leaps and pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
+- **Build:** a single-file build, `dist/index.html`, of about 1.05 MB.
 - **Tests:**
   - `tests/progress.test.js`: 15 shop, achievement and save tests.
   - `tests/e2e.cjs`: 52 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
@@ -677,22 +678,6 @@ export const carriageGeo = (v) => cached('carriage' + v, () => {
   for (const x of [-1.1, -0.6, 0.6, 1.1]) for (const s of [-1, 1]) b.box(0.32, 0.26, 0.08, x, 0, s * (W / 2), PAL.tire, NO_BOTTOM);
   return b.build();
 });
-
-export const eagleParts = () => cached('eagle', () => {
-  const body = new VoxelBuilder();
-  body.box(0.56, 0.4, 0.95, 0, 0, 0, PAL.eagle);
-  body.box(0.44, 0.38, 0.42, 0, 0.18, 0.55, PAL.eagleHead);
-  body.box(0.16, 0.12, 0.22, 0, 0.24, 0.86, PAL.beakYellow);
-  body.box(0.07, 0.07, 0.04, 0.16, 0.36, 0.72, 0x111111);
-  body.box(0.07, 0.07, 0.04, -0.16, 0.36, 0.72, 0x111111);
-  body.box(0.5, 0.12, 0.34, 0, 0.12, -0.62, PAL.eagleHead);  // tail
-  body.box(0.1, 0.22, 0.1, 0.14, -0.2, 0.1, PAL.beakYellow); // talons
-  body.box(0.1, 0.22, 0.1, -0.14, -0.2, 0.1, PAL.beakYellow);
-  const wing = new VoxelBuilder();
-  wing.box(1.1, 0.08, 0.6, 0.55, 0, 0, PAL.eagleDark);
-  wing.box(0.4, 0.081, 0.36, 0.95, 0, -0.1, PAL.eagle);
-  return { body: body.build(), wing: wing.build() };
-});
 ```
 
 #### `src/render/chicken.js`
@@ -928,7 +913,12 @@ export class Chicken {
       p.rotation.x = -0.4 * e;
       if (k > 0.9) this.root.visible = false;
     } else if (death.kind === 'eagle') {
-      p.rotation.z = Math.sin(k * 20) * 0.3;   // wriggling in the talons; the eagle moves the root
+      // pinned under the dog (the chaser): squashed, face still peeking out toward the camera
+      const e = Math.min(1, k / 0.08);
+      p.scale.set(1 + 0.12 * e, 1 - 0.3 * e, 1 + 0.12 * e);
+      p.rotation.x = -0.32 * e;                 // knocked back: the face tips up toward the camera
+      p.rotation.z = Math.sin(k * 14) * 0.06;
+      this.root.rotation.y = 0;
     }
   }
 }

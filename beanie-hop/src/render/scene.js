@@ -1,11 +1,12 @@
-// Renderer: owns the WebGL context, camera, lights, lane views, the chicken, the eagle and effects.
+// Renderer: owns the WebGL context, camera, lights, lane views, the chicken, the dog (the chaser) and effects.
 // It only reads the Game; all rules live in src/sim.
 import * as THREE from 'three';
 import * as C from '../sim/config.js';
 import { LaneView, GROUND_HALF, standY, TOP } from './lanes.js';
 import { Chicken } from './chicken.js';
 import { Particles } from './particles.js';
-import { eagleParts, PAL } from './models.js';
+import { PAL } from './models.js';
+import { Dog } from './dog.js';
 import { edgeShade } from './voxel.js';
 
 const PITCH = THREE.MathUtils.degToRad(46);   // lower = the face is seen more head-on (ChatGPT F14)
@@ -84,22 +85,10 @@ export class Renderer {
     this.chicken = new Chicken(assets.character);
     this.scene.add(this.chicken.root);
 
-    const ep = eagleParts();
-    this.eagle = new THREE.Group();
-    const em = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.eagle.add(new THREE.Mesh(ep.body, em));
-    this.eagleWings = [-1, 1].map((s) => {
-      const piv = new THREE.Group();
-      piv.position.set(s * 0.26, 0.3, 0);
-      const w = new THREE.Mesh(ep.wing, em);
-      w.scale.x = s;
-      piv.add(w);
-      this.eagle.add(piv);
-      return { piv, s };
-    });
-    this.eagle.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    this.eagle.visible = false;
-    this.scene.add(this.eagle);
+    // the chaser (the sim still calls it the eagle): a dog that runs you down if you fall behind
+    this.dog = new Dog(assets.dog);
+    this.scene.add(this.dog.root);
+    this.dogState = { active: false, x: 0, z: 0 };
 
     this.view = { w: 10, h: 20 };
     this.resize();
@@ -144,7 +133,8 @@ export class Renderer {
     this.lanes.clear();
     this.particles.clear();
     this.chicken.reset();
-    this.eagle.visible = false;
+    this.dog.root.visible = false;
+    this.dogState = { active: false, x: 0, z: 0 };
     this.shake = 0;
     this.game = game;
     this.camZ = game.cam;
@@ -191,8 +181,6 @@ export class Renderer {
         } else if (d.kind === 'splash' || d.kind === 'swept') {
           this.particles.spawn(d.x, TOP.river + 0.05, d.r, { n: 26, speed: 1.8, up: 5, life: 0.9, size: 0.1, colors: [0xffffff, 0xbfe9ff, 0x8fd3ff], gravity: 14 });
           this.shake = 0.12;
-        } else if (d.kind === 'eagle') {
-          this.eagleT0 = null;
         }
       }
     }
@@ -216,6 +204,7 @@ export class Renderer {
       baseY = standY(lane, !!p.log, !!(lane.pads && !p.log));
     }
     if (!death) {
+      if (mode === 'play') this.updateDog(game, pos, t, dt);
       this.chicken.update({
         x: pos.x, y: baseY + pos.y, z: pos.r, hopK: pos.k, hopping: !!p.hop, face: mode === 'title' ? 'f' : p.face,
         idleFor: p.hop ? 0 : t - p.lastMoveT, bumpK: t - p.bumpT < C.BUMP_TIME ? (t - p.bumpT) / C.BUMP_TIME : 0,
@@ -223,7 +212,7 @@ export class Renderer {
       });
     } else {
       const k = t - death.t;
-      if (death.kind === 'eagle') this.animateEagle(death, k, dt, baseY);
+      if (death.kind === 'eagle') this.animateDog(death, k, t, dt, baseY);
       else {
         if (k < dt * 1.5 || this.chicken.deathT !== death.t) { this.chicken.deathT = death.t; this.chicken.root.position.set(death.x, baseY + (death.y || 0), death.r); }
         this.chicken.updateDeath(death, k, dt, baseY);
@@ -269,31 +258,76 @@ export class Renderer {
     this.gl.render(this.scene, this.camera);
   }
 
-  animateEagle(death, k, dt, baseY) {
-    const E = this.eagle, ch = this.chicken.root;
-    const grab = 0.55;
-    const start = new THREE.Vector3(death.x - 1.5, 6.5, death.r - 11);
-    const at = new THREE.Vector3(death.x, baseY + 1.15, death.r);
-    const away = new THREE.Vector3(death.x + 3, 9, death.r - 16);
-    E.visible = true;
-    if (k < grab) {
-      const e = k / grab, s = e * e * (3 - 2 * e);
-      E.position.lerpVectors(start, at, s);
-      E.lookAt(at.x, E.position.y - 0.4, at.z + 1);
-      ch.position.set(death.x, baseY, death.r);
-      this.chicken.update({ x: death.x, y: baseY, z: death.r, hopK: 1, hopping: false, face: 'f', idleFor: 1, bumpK: 0, now: k, dt, title: false });
-    } else {
-      const e = Math.min(1, (k - grab) / 1.3);
-      E.position.lerpVectors(at, away, e * e);
-      E.lookAt(away);
-      ch.position.set(E.position.x, E.position.y - 1.1, E.position.z);
-      this.chicken.updateDeath(death, k, dt, baseY);
-      if (k - grab < dt * 1.5) this.particles.spawn(death.x, baseY + 0.6, death.r, { n: 10, speed: 2, up: 2, life: 1.2, size: 0.1, colors: [0xffffff], gravity: 2, flutter: 0.6, spin: 6 });
-    }
-    for (const w of this.eagleWings) w.piv.rotation.z = w.s * Math.sin(k * 16) * 0.7;
+  groundAt(game, z) {
+    const lane = game.lane(Math.round(z));
+    return !lane ? 0 : lane.type === 'river' ? -0.16 : TOP[lane.type];   // paddles through rivers
   }
 
-  hideEagle() { this.eagle.visible = false; }
+  /** The chase: while the eagle warning is on, the dog closes in from behind; get away and it trots off. */
+  updateDog(game, pos, t, dt) {
+    const D = this.dog, s = this.dogState;
+    if (game.eagleWarn) {
+      const behind = game.cam - pos.r;
+      const gap = 0.9 + Math.max(0, C.EAGLE_MARGIN - behind) * 2.2;   // rows between dog and chicken
+      if (!s.active) { s.active = true; s.z = pos.r - 8; s.x = pos.x; }
+      s.z += (pos.r - gap - s.z) * (1 - Math.exp(-4 * dt));
+      s.x += (pos.x - s.x) * (1 - Math.exp(-3 * dt));
+      s.away = false;
+    } else if (s.active) {
+      s.away = true;
+      s.z -= 6 * dt;
+      if (s.z < pos.r - 11) s.active = false;
+    }
+    D.root.visible = s.active;
+    if (!s.active) return;
+    D.root.position.set(s.x, this.groundAt(game, s.z), s.z);
+    D.root.rotation.y = s.away ? Math.PI : 0;
+    D.pose(t, { run: 1 });
+  }
+
+  /** Caught: it runs up, leaps, and lands standing over the squashed chicken, tail going. */
+  animateDog(death, k, t, dt, baseY) {
+    const D = this.dog, s = this.dogState, ch = this.chicken;
+    const RUN = 0.35, LEAP = 0.42, cz = death.r, cx = death.x;
+    if (s.deathT !== death.t) {
+      s.deathT = death.t;
+      s.startZ = s.active ? Math.min(s.z, cz - 1.5) : cz - 6;
+      s.startX = s.active ? s.x : cx;
+      s.landed = false;
+      s.active = true;
+    }
+    const takeoff = cz - 1.6, landZ = cz - 0.85;   // lands just behind, so the chicken's face peeks out from under it
+    let x = cx, z, y = baseY, run = 1, pitch = 0, happy = false;
+    if (k < RUN) {
+      const e = k / RUN;
+      z = s.startZ + (takeoff - s.startZ) * e;
+      x = s.startX + (cx - s.startX) * e;
+    } else if (k < RUN + LEAP) {
+      const e = (k - RUN) / LEAP;
+      z = takeoff + (landZ - takeoff) * e;
+      y = baseY + 1.15 * 4 * e * (1 - e) + 0.36 * e;
+      pitch = -0.4 + 0.6 * e;
+      run = 0.25;
+    } else {
+      const since = k - RUN - LEAP;
+      z = landZ;
+      y = baseY + 0.36 + Math.max(0, Math.sin(since * 9)) * 0.03;
+      run = 0; happy = true; pitch = 0.1;
+      if (!s.landed) {
+        s.landed = true;
+        this.shake = 0.22;
+        this.particles.spawn(cx, baseY + 0.1, cz, { n: 18, speed: 2.2, up: 1.6, life: 0.7, size: 0.1, colors: [0xe8f5d0, 0xffffff], gravity: 4, drag: 3 });
+        this.particles.spawn(cx, baseY + 0.7, cz, { n: 10, speed: 2, up: 2.5, life: 1.3, size: 0.1, colors: [0xffffff, 0xf3efe6], gravity: 2, flutter: 0.6, spin: 6 });
+      }
+    }
+    D.root.visible = true;
+    D.root.position.set(x, y, z);
+    D.root.rotation.y = 0;
+    D.pose(t, { run, pitch, happy });
+    ch.root.position.set(cx, baseY, cz);
+    if (!s.landed) ch.update({ x: cx, y: baseY, z: cz, hopK: 1, hopping: false, face: 'f', idleFor: 1, bumpK: (k * 3) % 1, now: t, dt, title: false });
+    else ch.updateDeath(death, k - RUN - LEAP, dt, baseY);
+  }
 
   /** Swap the hero model (shop). Textures are shared and kept; geometry and materials are freed. */
   setCharacter(char) {

@@ -229,7 +229,12 @@ export class Chicken {
       p.rotation.x = -0.4 * e;
       if (k > 0.9) this.root.visible = false;
     } else if (death.kind === 'eagle') {
-      p.rotation.z = Math.sin(k * 20) * 0.3;   // wriggling in the talons; the eagle moves the root
+      // pinned under the dog (the chaser): squashed, face still peeking out toward the camera
+      const e = Math.min(1, k / 0.08);
+      p.scale.set(1 + 0.12 * e, 1 - 0.3 * e, 1 + 0.12 * e);
+      p.rotation.x = -0.32 * e;                 // knocked back: the face tips up toward the camera
+      p.rotation.z = Math.sin(k * 14) * 0.06;
+      this.root.rotation.y = 0;
     }
   }
 }
