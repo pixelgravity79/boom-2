@@ -95,7 +95,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee and Pom-Pom. They're all white chickens; each one's photo head is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
-- **Photo heads** (`src/render/photo.js`): each head is the real photo, sharp and unlit, so it looks exactly like them. It hangs from the chin and turns to face the camera every frame, so the face is always visible, whichever way the chicken hops. All heads are sized so the eyes are the same distance apart. Heads never tilt in the game. When run over, the photo lies face-up on the road. The dog is blocky like the chickens, in the real dog's charcoal with its white chest, and its head is its photo too. (Earlier versions rebuilt the heads in 3D. The user found that looked too low-resolution, so it was replaced; it's in the git history.)
+- **Photo heads** (`src/render/photo.js`): each head is the real photo, sharp and unlit, so it looks exactly like them. It sits on top of the body, on the axis the chicken turns round, and faces the camera every frame. So when the chicken turns, the body, wings and tail turn underneath while the face stays put, always visible whichever way it hops. All heads are sized so the eyes are the same distance apart. Heads never tilt in the game. When run over, the photo lies face-up on the road. The dog is blocky like the chickens, in the real dog's charcoal with its white chest, and its head is its photo too. It turns smoothly, and running away from you it shows the back of its head (its photo darkened to its fur colour). (Earlier versions rebuilt the heads in 3D. The user found that looked too low-resolution, so it was replaced; it's in the git history.)
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.3 MB.
@@ -1302,8 +1302,9 @@ const SCALE = 1.1;
 export const RELIEF = 0.3;   // how far faces stand out from the round head: share of the measured depth
 const BODY_W = 0.56, BODY_H = 0.6, BODY_D = 0.52, BODY_Z = -0.05;
 const LEG_H = 0.15;
-const HEAD_Y = LEG_H + BODY_H + 0.02;   // the chin, just above the front of the body
-const HEAD_Z = BODY_Z + BODY_D / 2 - 0.06;
+const HEAD_Y = LEG_H + BODY_H + 0.02;   // the chin, just above the top of the body
+const HEAD_Z = 0;                        // on the axis the chicken turns round, so the head stays put as it turns
+const FORWARD = 0.34;                    // the photo sits this far toward the camera, in front of the body at any angle
 const WHITE = 0xfbf9f4, LEG = 0xe0632e, WATTLE = 0xd8452c;
 const YAW = { f: 0, b: Math.PI, l: -Math.PI / 2, r: Math.PI / 2 };
 
@@ -1367,7 +1368,8 @@ export class Chicken {
       this.wings.push({ pivot, s });
     }
 
-    // head: their real head, a sharp cut-out of the photo, hanging from the chin and turning to face you
+    // head: their real head, a sharp cut-out of the photo, on top of the body and always facing you; the body
+    // turns underneath it
     const pm = meta || {};
     const ph = EYE_SPACING / (pm.eyeD || 0.21), pw = ph * (pm.aspect || 0.7), chin = pm.chin || [0.5, 0.82];
     this.head = new THREE.Group();          // bobs and tilts with the chicken
@@ -1375,12 +1377,12 @@ export class Chicken {
     this.photoPivot = new THREE.Group();    // turns to face the camera (faceCamera), round the chin
     this.head.add(this.photoPivot);
     this.photo = photoPlane(tex.photo, pw, ph);
-    this.photo.position.set((0.5 - chin[0]) * pw, (chin[1] - 0.5) * ph, 0.1);
+    this.photo.position.set((0.5 - chin[0]) * pw, (chin[1] - 0.5) * ph, FORWARD);
     this.photoPivot.add(this.photo);
     // beak + wattle: orange and red blocks under their chin
-    this.beak = boxMesh(0.15, 0.08, 0.13, orange, 0, -0.075, 0.17);
+    this.beak = boxMesh(0.15, 0.08, 0.13, orange, 0, -0.075, FORWARD + 0.07);
     this.photoPivot.add(this.beak);
-    this.photoPivot.add(boxMesh(0.09, 0.11, 0.06, lambert({ color: WATTLE }), 0, -0.18, 0.15));
+    this.photoPivot.add(boxMesh(0.09, 0.11, 0.06, lambert({ color: WATTLE }), 0, -0.18, FORWARD + 0.05));
     this.pose.add(this.head);
 
     // only the big volumes cast shadows; small details are too small to matter (Gemini review F4)

@@ -12,8 +12,9 @@ const SCALE = 1.1;
 export const RELIEF = 0.3;   // how far faces stand out from the round head: share of the measured depth
 const BODY_W = 0.56, BODY_H = 0.6, BODY_D = 0.52, BODY_Z = -0.05;
 const LEG_H = 0.15;
-const HEAD_Y = LEG_H + BODY_H + 0.02;   // the chin, just above the front of the body
-const HEAD_Z = BODY_Z + BODY_D / 2 - 0.06;
+const HEAD_Y = LEG_H + BODY_H + 0.02;   // the chin, just above the top of the body
+const HEAD_Z = 0;                        // on the axis the chicken turns round, so the head stays put as it turns
+const FORWARD = 0.34;                    // the photo sits this far toward the camera, in front of the body at any angle
 const WHITE = 0xfbf9f4, LEG = 0xe0632e, WATTLE = 0xd8452c;
 const YAW = { f: 0, b: Math.PI, l: -Math.PI / 2, r: Math.PI / 2 };
 
@@ -77,7 +78,8 @@ export class Chicken {
       this.wings.push({ pivot, s });
     }
 
-    // head: their real head, a sharp cut-out of the photo, hanging from the chin and turning to face you
+    // head: their real head, a sharp cut-out of the photo, on top of the body and always facing you; the body
+    // turns underneath it
     const pm = meta || {};
     const ph = EYE_SPACING / (pm.eyeD || 0.21), pw = ph * (pm.aspect || 0.7), chin = pm.chin || [0.5, 0.82];
     this.head = new THREE.Group();          // bobs and tilts with the chicken
@@ -85,12 +87,12 @@ export class Chicken {
     this.photoPivot = new THREE.Group();    // turns to face the camera (faceCamera), round the chin
     this.head.add(this.photoPivot);
     this.photo = photoPlane(tex.photo, pw, ph);
-    this.photo.position.set((0.5 - chin[0]) * pw, (chin[1] - 0.5) * ph, 0.1);
+    this.photo.position.set((0.5 - chin[0]) * pw, (chin[1] - 0.5) * ph, FORWARD);
     this.photoPivot.add(this.photo);
     // beak + wattle: orange and red blocks under their chin
-    this.beak = boxMesh(0.15, 0.08, 0.13, orange, 0, -0.075, 0.17);
+    this.beak = boxMesh(0.15, 0.08, 0.13, orange, 0, -0.075, FORWARD + 0.07);
     this.photoPivot.add(this.beak);
-    this.photoPivot.add(boxMesh(0.09, 0.11, 0.06, lambert({ color: WATTLE }), 0, -0.18, 0.15));
+    this.photoPivot.add(boxMesh(0.09, 0.11, 0.06, lambert({ color: WATTLE }), 0, -0.18, FORWARD + 0.05));
     this.pose.add(this.head);
 
     // only the big volumes cast shadows; small details are too small to matter (Gemini review F4)

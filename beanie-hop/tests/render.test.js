@@ -54,7 +54,7 @@ await test('each head is straight (forehead right above the chin) and mapped: ey
     assert(m.eyeD > 0.12 && m.eyeD < 0.35 && m.aspect > 0.4 && m.aspect < 1.4, f + ': odd proportions');
   }
 });
-await test('the photo head always turns to face the camera, and lies face-up when run over', async () => {
+await test('the photo head always faces the camera, stays put as the chicken turns, and lies face-up when run over; the dog shows the back of its head running away', async () => {
   const { Chicken } = await import('../src/render/chicken.js');
   const ch = new Chicken({ id: 'beanie', tex: { photo: new THREE.Texture() }, meta: metas[0][1] });
   const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 200);
@@ -69,6 +69,13 @@ await test('the photo head always turns to face the camera, and lies face-up whe
     const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
     assert(up.dot(camUp) > 0.9995, `facing ${yaw.toFixed(2)}: the head should stay straight on screen`);
   }
+  // turning doesn't move the head: it sits on the axis the chicken turns round
+  ch.pose.rotation.x = 0; ch.head.rotation.z = 0;
+  const spots = [0, 0.8, Math.PI / 2, 2.4, Math.PI].map((yaw) => {
+    ch.root.rotation.y = yaw; ch.root.updateMatrixWorld(true); ch.faceCamera(camera);
+    return ch.photo.getWorldPosition(new THREE.Vector3()).project(camera);
+  });
+  for (const p of spots) assert(p.distanceTo(spots[0]) < 0.002, 'the head swings round when the chicken turns');
   ch.reset();
   ch.updateDeath({ kind: 'car' }, 1, 1 / 60, 0);
   ch.faceCamera(camera); ch.root.updateMatrixWorld(true);
@@ -76,6 +83,13 @@ await test('the photo head always turns to face the camera, and lies face-up whe
   ch.reset();
   ch.faceCamera(camera);
   assert(normal().dot(camDir) > 0.99, 'after a restart it should face the camera again');
+  // the dog shows its face coming at you, and the back of its head (its photo in fur colour) running away
+  const { Dog } = await import('../src/render/dog.js');
+  const dog = new Dog({ photo: new THREE.Texture() });
+  dog.root.position.set(0, 0, 0); dog.root.rotation.y = 0; dog.root.updateMatrixWorld(true); dog.faceCamera(camera);
+  assert(dog.photo.material.color.getHex() === 0xffffff, 'coming at you, the dog should show its face');
+  dog.root.rotation.y = Math.PI; dog.root.updateMatrixWorld(true); dog.faceCamera(camera);
+  assert(dog.photo.material.color.r < 0.1, 'running away, it should show the back of its head');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

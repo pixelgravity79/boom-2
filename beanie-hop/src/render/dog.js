@@ -7,6 +7,7 @@ import { photoPlane, faceCamera } from './photo.js';
 const LEG = 0.26;
 const FUR = 0x3a3733, FUR_DARK = 0x2c2a27, FUR_LIGHT = 0x5a554e, CHEST = 0xeeeae3;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
+const look = new THREE.Vector3(), fwd = new THREE.Vector3(), white = new THREE.Color(1, 1, 1), furTint = new THREE.Color(0x3a3733);
 const box = (w, h, d, mat, x, y, z) => {   // bottom-centre at (x, y, z)
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y + h / 2, z);
@@ -61,9 +62,14 @@ export class Dog {
     this.x = 0; this.z = 0;
   }
 
-  /** Turn its photo to face the camera (call every frame, after the camera moves). A little wiggle when happy. */
+  /** Turn its photo to face the camera (call every frame, after the camera moves). A little wiggle when happy.
+   *  Running away from you, you see the back of its head: the photo darkens to its fur colour. */
   faceCamera(camera) {
     faceCamera(this.photoPivot, camera, this.wiggle || 0);
+    camera.getWorldDirection(look);
+    this.root.getWorldDirection(fwd);   // the way the dog faces (+z)
+    const away = Math.min(1, Math.max(0, (fwd.dot(look) + 0.1) / 0.5));   // 0 facing you .. 1 facing away
+    this.photo.material.color.copy(white).lerp(furTint, away);
   }
 
   /** run: 0..1 gallop strength; t: seconds; pitch: lean (leap); happy: tail wag + a happy wiggle */

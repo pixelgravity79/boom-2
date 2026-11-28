@@ -279,7 +279,9 @@ export class Renderer {
     D.root.visible = s.active;
     if (!s.active) return;
     D.root.position.set(s.x, this.groundAt(game, s.z), s.z);
-    D.root.rotation.y = s.away ? Math.PI : 0;
+    const want = s.away ? Math.PI : 0;                       // turning round to leave takes a moment
+    s.yaw = s.yaw === undefined ? want : s.yaw + (want - s.yaw) * (1 - Math.exp(-7 * dt));
+    D.root.rotation.y = s.yaw;
     D.pose(t, { run: 1 });
   }
 
