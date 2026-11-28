@@ -6,7 +6,7 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
 
-**Photo heads:** each character's head is a sharp cut-out of their real photo, hair, hat and all. It always turns to face you, like a photo bobblehead on the blocky chicken. The dog's head is its photo too.
+**Photo heads:** each character's head is a sharp cut-out of their real photo, hair, hat and all. Every head is straightened and always turns to face you, like a photo bobblehead on the blocky chicken. The dog is blocky too, with its photo for a head.
 
 **Characters and achievements:**
 - Four characters: **Beanie** (the original), **Red Tee** (50 corn), **Pom-Pom** (100 corn) and **Curls**, a secret character unlocked by earning every achievement.
@@ -43,7 +43,7 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | the head cut-outs, portraits and face positions made from the photos |
 | `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |
-| `tools/make_dog.py` | dog photo to the chaser's head cut-out, portrait and fur (rembg) |
+| `tools/make_dog.py` | dog photo to the chaser's head cut-out and portrait (rembg) |
 | `tools/make_face.py` | photo to a sharp head cut-out (MediaPipe landmarks and segmentation, plus rembg for hair and hat edges), a portrait, and where the eyes and chin are; `--prefix` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
 | `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `collab.test.js`, `e2e.cjs` (browser) |

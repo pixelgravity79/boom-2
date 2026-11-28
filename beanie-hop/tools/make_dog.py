@@ -6,7 +6,6 @@
 MediaPipe's face models are for people, so the dog is cut out with rembg (ISNet), then the head is cropped
 by hand-picked proportions of this photo (the boxes below). Outputs:
   dog_head_photo.webp   the dog's real head, ears and all, sharp and transparent around it: its head in the game
-  dog_fur.webp          dark fur for the body
   dog_portrait.webp     transparent head cut-out for the game-over card
 """
 import argparse, os
@@ -14,21 +13,8 @@ import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 
 HEAD = (0.150, 0.245, 0.610, 0.515)   # head box as fractions of the photo (x0, y0, x1, y1): face, ears trimmed
-PHOTO = (0.105, 0.19, 0.665, 0.56)     # the whole head with its ears, for the game (fades out at the neck)
+PHOTO = (0.105, 0.19, 0.665, 0.56)     # the whole head with its ears, for the game
 MAX_H = 640
-
-
-def fur(w, h, base, seed):
-    """Shaggy fur: clumps of slightly varied grey with lighter wisps."""
-    rng = np.random.default_rng(seed)
-    cell = 6
-    n = rng.normal(0, 1, (h // cell + 2, w // cell + 2))
-    n = np.kron(n, np.ones((cell, cell)))[:h, :w]
-    img = np.array(base)[None, None] * (1 + 0.16 * n[..., None])
-    wisps = rng.random((h, w)) > 0.9965
-    wisps = np.asarray(Image.fromarray((wisps * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)), np.float32) / 255
-    img = img * (1 - 0.35 * wisps[..., None]) + np.array([0.55, 0.53, 0.5])[None, None] * 0.35 * wisps[..., None]
-    return np.clip(img, 0, 1)
 
 
 def main():
@@ -56,15 +42,18 @@ def main():
     graded = Image.fromarray((g * 255).astype(np.uint8))
     fur_rgb = np.median(np.clip((sel - lo) / np.maximum(hi - lo, 1e-3), 0, 1) ** 0.82, axis=0) * 0.95
 
-    # the dog's real head, ears and all, fading out down its neck
+    # the dog's real head, ears and all
     pb = (int(PHOTO[0] * W), int(PHOTO[1] * H), int(PHOTO[2] * W), int(PHOTO[3] * H))
-    fade = np.clip((pb[3] - np.arange(H)) / ((pb[3] - pb[1]) * 0.16), 0, 1)[:, None]
-    alpha = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255 * fade
+    # a soft oval round the head and ears gives it a rounded, bearded bottom instead of a cut across the neck
+    yy, xx = np.mgrid[0:H, 0:W]
+    ex, ey = (pb[0] + pb[2]) / 2, pb[1] + (pb[3] - pb[1]) * 0.46
+    r = np.hypot((xx - ex) / ((pb[2] - pb[0]) * 0.5), (yy - ey) / ((pb[3] - pb[1]) * 0.56))
+    oval = np.clip((1.0 - r) / 0.1, 0, 1)
+    alpha = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255 * oval
     rgba = Image.fromarray(np.dstack([(g * 255).astype(np.uint8), (alpha * 255).astype(np.uint8)]), 'RGBA').crop(pb)
     if rgba.height > MAX_H:
         rgba = rgba.resize((round(rgba.width * MAX_H / rgba.height), MAX_H), Image.LANCZOS)
     rgba.save(os.path.join(o.out, 'dog_head_photo.webp'), quality=92, method=6)
-    Image.fromarray((fur(256, 256, fur_rgb, 5) * 255).astype(np.uint8)).save(os.path.join(o.out, 'dog_fur.webp'), quality=88)
 
     pbox = (box[0] - 20, box[1] - 30, box[2] + 20, box[3] + 40)
     pc = graded.crop(pbox)
@@ -72,7 +61,7 @@ def main():
     pc.putalpha(pm)
     pc.thumbnail((320, 320), Image.LANCZOS)
     pc.save(os.path.join(o.out, 'dog_portrait.webp'), quality=90, method=6)
-    print('fur colour', [round(float(v), 3) for v in fur_rgb])
+    print('fur colour (for the body in src/render/dog.js)', [round(float(v), 3) for v in fur_rgb])
 
 
 if __name__ == '__main__':

@@ -1,90 +1,79 @@
-// The chaser: a shaggy dog whose head is the real dog's photo (ears and all), always turned to face you.
-// It replaces the eagle: fall behind and it chases you, catch it and it pounces.
+// The chaser: a blocky dog (like the chickens) in the real dog's colours, whose head is the real dog's photo, ears
+// and all, always turned to face you. It replaces the eagle: fall behind and it chases you, catch it and it pounces.
 // Local frame: faces +z (it runs toward the camera, after the chicken), feet at y = 0.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { photoPlane, faceCamera } from './photo.js';
 
-const LEG = 0.3;
+const LEG = 0.26;
+const FUR = 0x3a3733, FUR_DARK = 0x2c2a27, FUR_LIGHT = 0x5a554e, CHEST = 0xeeeae3;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
-const soft = (w, h, d, r, mat, x, y, z) => {   // soft-cornered box, bottom-centre at (x, y, z)
-  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2) - 1e-4), mat);
+const box = (w, h, d, mat, x, y, z) => {   // bottom-centre at (x, y, z)
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y + h / 2, z);
   m.castShadow = true;
   return m;
 };
-const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
-  m.position.set(x, y, z);
-  m.scale.set(sx, sy, sz);
-  return m;
-};
 
 export class Dog {
-  /** Turn its photo to face the camera (call every frame, after the camera moves). */
-  faceCamera(camera) {
-    faceCamera(this.photoPivot, camera, this.head.rotation.z);
-  }
-
-  /** tex: { photo, fur } THREE.Textures (tools/make_dog.py) */
+  /** tex: { photo } THREE.Texture (tools/make_dog.py) */
   constructor(tex) {
-    for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
-    const furTex = tex.fur.clone();
-    furTex.wrapS = furTex.wrapT = THREE.RepeatWrapping;
-    furTex.repeat.set(2, 2);
-    furTex.needsUpdate = true;
-    const fur = lambert({ map: furTex });
-    const furDark = lambert({ map: furTex, color: 0xb8b8b8 });
-    const white = lambert({ color: 0xf1eee8 });
+    const fur = lambert({ color: FUR }), dark = lambert({ color: FUR_DARK }), light = lambert({ color: FUR_LIGHT });
     this.root = new THREE.Group();
     this.body = new THREE.Group();          // bobs while running
     this.root.add(this.body);
-    this.body.add(soft(0.62, 0.5, 0.95, 0.22, fur, 0, LEG - 0.03, 0));
-    this.body.add(ball(0.17, white, 0, LEG + 0.2, 0.44, 1, 0.9, 0.4));           // white chest patch
+    // body: a block of shaggy charcoal fur with a lighter back and the real dog's white chest
+    const BW = 0.48, BH = 0.38, BD = 0.76, front = BD / 2 - 0.04;
+    this.body.add(box(BW, BH, BD, fur, 0, LEG - 0.04, -0.04));
+    this.body.add(box(BW - 0.08, 0.05, BD - 0.12, light, 0, LEG - 0.04 + BH, -0.06));
+    this.body.add(box(0.24, 0.2, 0.04, lambert({ color: CHEST }), 0, LEG, front + 0.01));
     this.legs = [];
-    for (const [x, z, phase] of [[-0.2, 0.33, 0], [0.2, 0.33, Math.PI], [-0.2, -0.33, Math.PI], [0.2, -0.33, 0]]) {
+    for (const [x, z, phase] of [[-0.15, 0.24, 0], [0.15, 0.24, Math.PI], [-0.15, -0.3, Math.PI], [0.15, -0.3, 0]]) {
       const piv = new THREE.Group();
       piv.position.set(x, LEG, z);
-      piv.add(soft(0.16, LEG, 0.16, 0.07, furDark, 0, -LEG, 0));
-      piv.add(ball(0.09, furDark, 0, -LEG + 0.04, 0.03, 1, 0.6, 1.2));           // paw
+      piv.add(box(0.13, LEG, 0.13, dark, 0, -LEG, 0));
+      piv.add(box(0.15, 0.06, 0.18, light, 0, -LEG, 0.02));    // paw
       this.body.add(piv);
       this.legs.push({ piv, phase });
     }
     this.tail = new THREE.Group();
-    this.tail.position.set(0, LEG + 0.4, -0.46);
-    const t = soft(0.11, 0.11, 0.34, 0.05, fur, 0, 0, -0.15);
-    t.rotation.x = 0.7;
+    this.tail.position.set(0, LEG + BH - 0.08, -0.04 - BD / 2);
+    const t = box(0.1, 0.1, 0.26, fur, 0, 0, -0.11);
+    t.rotation.x = 0.8;
     this.tail.add(t);
+    const tip = box(0.12, 0.12, 0.1, light, 0, 0.12, -0.2);
+    tip.rotation.x = 0.8;
+    this.tail.add(tip);
     this.body.add(this.tail);
 
-    // head: the real dog's head, a sharp cut-out of the photo, turning to face you
-    const pw = 0.86, ph = pw * (tex.photo && tex.photo.image ? tex.photo.image.height / tex.photo.image.width : 0.88);
+    // head: the real dog's head, a sharp cut-out of the photo, on the front of its body and turning to face you
+    const pw = 0.82, ph = pw * (tex.photo && tex.photo.image ? tex.photo.image.height / tex.photo.image.width : 0.88);
     this.head = new THREE.Group();
-    this.head.position.set(0, LEG + 0.34, 0.42);
+    this.headY = LEG + BH - 0.02;
+    this.head.position.set(0, this.headY, front - 0.02);
     this.photoPivot = new THREE.Group();
-    this.photoPivot.position.set(0, -0.1, 0.06);
     this.head.add(this.photoPivot);
     this.photo = photoPlane(tex.photo, pw, ph);
-    this.photo.position.set(0, ph / 2, 0.08);
+    this.photo.position.set(0, ph / 2 - 0.19, 0.1);
     this.photoPivot.add(this.photo);
-    this.tongue = ball(0.06, lambert({ color: 0xf2778f }), -0.03, ph * 0.16, 0.16, 1, 0.45, 1.3);   // at its mouth in the photo
-    this.tongue.visible = false;
-    this.photoPivot.add(this.tongue);
     this.body.add(this.head);
     this.root.scale.setScalar(1.05);
     this.root.visible = false;
     this.x = 0; this.z = 0;
   }
 
-  /** run: 0..1 gallop strength; t: seconds; pitch: lean (leap); happy: tail wag + tongue */
+  /** Turn its photo to face the camera (call every frame, after the camera moves). A little wiggle when happy. */
+  faceCamera(camera) {
+    faceCamera(this.photoPivot, camera, this.wiggle || 0);
+  }
+
+  /** run: 0..1 gallop strength; t: seconds; pitch: lean (leap); happy: tail wag + a happy wiggle */
   pose(t, { run = 0, pitch = 0, happy = false } = {}) {
     const w = t * 19;   // quick little legs
     for (const L of this.legs) L.piv.rotation.x = Math.sin(w + L.phase) * 0.85 * run;
     this.body.position.y = Math.abs(Math.sin(w)) * 0.07 * run;
     this.body.rotation.x = pitch + Math.sin(w * 2) * 0.04 * run;
-    this.head.rotation.x = -pitch * 0.5 + Math.sin(w) * 0.05 * run;
-    this.head.rotation.z = happy ? Math.sin(t * 6) * 0.12 : 0;
+    this.head.position.y = this.headY + Math.sin(w) * 0.02 * run;
+    this.wiggle = happy ? Math.sin(t * 6) * 0.1 : 0;
     this.tail.rotation.y = Math.sin(t * (happy ? 26 : 14)) * (happy ? 0.9 : 0.4);
-    this.tongue.visible = happy;
   }
 }

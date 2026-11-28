@@ -55,7 +55,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 ## Done and tested
 
 - **Face pipeline** (`tools/make_face.py`)
-  - MediaPipe face landmarks level the eyes.
+  - MediaPipe face landmarks straighten the head: the photo is turned so the line from forehead to chin is upright, which reads as straight even for a head turned to one side.
   - Multiclass segmentation keeps face, glasses and hair or hat, without the background, neck or clothes.
   - Above the eyes, a background remover (rembg ISNet) traces hair and yarn more finely and keeps things like a pom-pom.
   - The photo's hazy filter is colour-graded out.
@@ -95,7 +95,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee and Pom-Pom. They're all white chickens; each one's photo head is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
-- **Photo heads** (`src/render/photo.js`): each head is the real photo, sharp and unlit, so it looks exactly like them. It hangs from the chin and turns to face the camera every frame, so the face is always visible, whichever way the chicken hops. All heads are sized so the eyes are the same distance apart. When run over, the photo lies face-up on the road; the dog's head is its photo too. (Earlier versions rebuilt the heads in 3D. The user found that looked too low-resolution, so it was replaced; it's in the git history.)
+- **Photo heads** (`src/render/photo.js`): each head is the real photo, sharp and unlit, so it looks exactly like them. It hangs from the chin and turns to face the camera every frame, so the face is always visible, whichever way the chicken hops. All heads are sized so the eyes are the same distance apart. Heads never tilt in the game. When run over, the photo lies face-up on the road. The dog is blocky like the chickens, in the real dog's charcoal with its white chest, and its head is its photo too. (Earlier versions rebuilt the heads in 3D. The user found that looked too low-resolution, so it was replaced; it's in the git history.)
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.3 MB.
@@ -1412,7 +1412,7 @@ export class Chicken {
   /** Turn their photo to face the camera (call every frame, after the camera moves). Lying flat when run over. */
   faceCamera(camera) {
     if (this.flat) this.photoPivot.quaternion.identity();
-    else faceCamera(this.photoPivot, camera, this.head.rotation.z * 1.5);
+    else faceCamera(this.photoPivot, camera);   // always upright: heads stay straight
   }
 
   press() { this.sq.target = 0.82; }
@@ -1449,10 +1449,9 @@ export class Chicken {
     const flap = view.hopping ? Math.sin(view.hopK * Math.PI) : 0;
     for (const w of this.wings) w.pivot.rotation.z = w.s * (0.1 + flap * 1.1 + (view.title ? Math.max(0, Math.sin(view.now * 9)) * 0.15 * (Math.sin(view.now * 0.7) > 0.6 ? 1 : 0) : 0));
     for (let i = 0; i < 2; i++) this.legs[i].rotation.x = view.hopping ? (i ? 1 : -1) * Math.sin(view.hopK * Math.PI) * 0.4 : 0;
-    // idle life: breathing, a little head bob and the odd curious tilt
+    // idle life: a little head bob
     const idle = view.hopping ? 0 : 1;
     this.head.position.y = HEAD_Y + idle * Math.sin(view.now * 2.4) * 0.008;
-    this.head.rotation.z = idle * Math.sin(view.now * 0.9) * 0.05 * (Math.sin(view.now * 0.31) > 0.4 ? 1 : 0.2);
     this.head.rotation.x = view.hopping ? -0.08 * flap : -0.04;
     // bump: lean into the obstacle and pop back
     this.pose.rotation.x = view.bumpK > 0 ? Math.sin(view.bumpK * Math.PI) * 0.25 : view.hopping ? Math.sin(view.hopK * Math.PI) * 0.16 : 0;

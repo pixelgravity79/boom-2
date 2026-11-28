@@ -45,10 +45,11 @@ await test('every head is a sharp, transparent cut-out of the real photo', () =>
     assert(h >= 500 && h <= 768 && w >= 300, `${f}: ${w}x${h} is not sharp enough (or too big)`);
   }
 });
-await test('each face is mapped: eyes above the nose, above the mouth, above the chin; eyes level', () => {
+await test('each head is straight (forehead right above the chin) and mapped: eyes above the nose, mouth and chin', () => {
   for (const [f, m] of metas) {
-    for (const k of ['eyeL', 'eyeR', 'nose', 'mouth', 'chin']) assert(m[k].every((v) => v >= 0 && v <= 1), `${f}: ${k} off the picture`);
-    assert(Math.abs(m.eyeL[1] - m.eyeR[1]) < 0.01, f + ': eyes should be level');
+    for (const k of ['forehead', 'eyeL', 'eyeR', 'nose', 'mouth', 'chin']) assert(m[k].every((v) => v >= 0 && v <= 1), `${f}: ${k} off the picture`);
+    const lean = Math.atan2((m.chin[0] - m.forehead[0]) * m.aspect, m.chin[1] - m.forehead[1]) * 180 / Math.PI;
+    assert(Math.abs(lean) < 1, `${f}: the head leans ${lean.toFixed(1)} degrees`);
     assert(m.eyeL[1] < m.nose[1] && m.nose[1] < m.mouth[1] && m.mouth[1] < m.chin[1], f + ': face upside down?');
     assert(m.eyeD > 0.12 && m.eyeD < 0.35 && m.aspect > 0.4 && m.aspect < 1.4, f + ': odd proportions');
   }
@@ -64,6 +65,9 @@ await test('the photo head always turns to face the camera, and lies face-up whe
     ch.root.rotation.y = yaw; ch.head.rotation.z = tilt; ch.pose.rotation.x = lean; ch.root.updateMatrixWorld(true);
     ch.faceCamera(camera);
     assert(normal().dot(camDir) > 0.99, `facing ${yaw.toFixed(2)}: the photo turned away from the camera (${normal().dot(camDir).toFixed(3)})`);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(ch.photo.getWorldQuaternion(new THREE.Quaternion()));
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+    assert(up.dot(camUp) > 0.9995, `facing ${yaw.toFixed(2)}: the head should stay straight on screen`);
   }
   ch.reset();
   ch.updateDeath({ kind: 'car' }, 1, 1 / 60, 0);

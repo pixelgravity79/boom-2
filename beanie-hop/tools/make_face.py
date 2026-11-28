@@ -9,14 +9,14 @@ Needs MediaPipe's face_landmarker.task and selfie_multiclass.tflite (the 256x256
     https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
 
 Pipeline
-  1. face landmarks -> roll angle from the iris line; rotate so the eyes are level
+  1. face landmarks -> how far the head leans; rotate so the face's midline (forehead to chin) is upright
   2. multiclass segmentation -> keep face skin + hair or hat + glasses, drop background, neck and clothes
   3. colour grade (some photos have a hazy filter): per-channel levels, mild contrast and saturation
   4. cut the whole head out at high resolution, with soft edges; long hair fades out below the chin
 Outputs (used by src/render/chicken.js and the menus):
   head_photo.webp  their head, sharp and transparent around it: the chicken's head in the game
   portrait.webp    a smaller cut-out for menus and the game-over card
-  face_meta.json   where the eyes, nose, mouth and chin sit in head_photo (0..1 across and down), and the
+  face_meta.json   where the forehead, eyes, nose, mouth and chin sit in head_photo (0..1 across and down), and the
                    distance between the eyes as a share of its height (so every head is drawn the same size)
 """
 import argparse, json, os
@@ -108,9 +108,12 @@ def main():
     im = ImageOps.exif_transpose(Image.open(o.photo)).convert('RGB')
     pts, lab = detect(im, o.models)
 
-    # 1. level the eyes
+    # 1. straighten the head: turn the photo so the line down the middle of the face (top of the forehead and the
+    # bridge of the nose to the chin) is upright. For a head turned to one side that reads as straight where
+    # levelling the eyes doesn't.
     eL, eR = pts[468, :2], pts[473, :2]
-    ang = np.degrees(np.arctan2(eR[1] - eL[1], eR[0] - eL[0]))
+    down = np.degrees([np.arctan2(pts[152, 0] - pts[i, 0], pts[152, 1] - pts[i, 1]) for i in (10, 168)]).mean()
+    ang = -float(down)
     cx, cy = (eL + eR) / 2
     rot = im.rotate(ang, resample=Image.BICUBIC, center=(cx, cy))
     labr = np.asarray(Image.fromarray(lab).rotate(ang, resample=Image.NEAREST, center=(cx, cy)))
@@ -180,7 +183,7 @@ def main():
 
     def uv(p):
         return [round((p[0] - box[0]) / (box[2] - box[0]), 4), round((p[1] - box[1]) / (box[3] - box[1]), 4)]
-    meta = {'chin': uv(P[152]), 'mouth': uv((P[13] + P[14]) / 2), 'nose': uv(P[1]), 'eyeL': uv(P[468]), 'eyeR': uv(P[473]),
+    meta = {'forehead': uv(P[10]), 'chin': uv(P[152]), 'mouth': uv((P[13] + P[14]) / 2), 'nose': uv(P[1]), 'eyeL': uv(P[468]), 'eyeR': uv(P[473]),
             'eyeD': round(float(eye_d / (box[3] - box[1])), 4), 'aspect': round((box[2] - box[0]) / (box[3] - box[1]), 4)}
     with open(out('face_meta.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)

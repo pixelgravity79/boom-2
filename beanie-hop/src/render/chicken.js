@@ -122,7 +122,7 @@ export class Chicken {
   /** Turn their photo to face the camera (call every frame, after the camera moves). Lying flat when run over. */
   faceCamera(camera) {
     if (this.flat) this.photoPivot.quaternion.identity();
-    else faceCamera(this.photoPivot, camera, this.head.rotation.z * 1.5);
+    else faceCamera(this.photoPivot, camera);   // always upright: heads stay straight
   }
 
   press() { this.sq.target = 0.82; }
@@ -159,10 +159,9 @@ export class Chicken {
     const flap = view.hopping ? Math.sin(view.hopK * Math.PI) : 0;
     for (const w of this.wings) w.pivot.rotation.z = w.s * (0.1 + flap * 1.1 + (view.title ? Math.max(0, Math.sin(view.now * 9)) * 0.15 * (Math.sin(view.now * 0.7) > 0.6 ? 1 : 0) : 0));
     for (let i = 0; i < 2; i++) this.legs[i].rotation.x = view.hopping ? (i ? 1 : -1) * Math.sin(view.hopK * Math.PI) * 0.4 : 0;
-    // idle life: breathing, a little head bob and the odd curious tilt
+    // idle life: a little head bob
     const idle = view.hopping ? 0 : 1;
     this.head.position.y = HEAD_Y + idle * Math.sin(view.now * 2.4) * 0.008;
-    this.head.rotation.z = idle * Math.sin(view.now * 0.9) * 0.05 * (Math.sin(view.now * 0.31) > 0.4 ? 1 : 0.2);
     this.head.rotation.x = view.hopping ? -0.08 * flap : -0.04;
     // bump: lean into the obstacle and pop back
     this.pose.rotation.x = view.bumpK > 0 ? Math.sin(view.bumpK * Math.PI) * 0.25 : view.hopping ? Math.sin(view.hopK * Math.PI) * 0.16 : 0;

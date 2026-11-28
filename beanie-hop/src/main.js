@@ -12,7 +12,6 @@ import { UI } from './ui.js';
 import * as store from './storage.js';
 import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize, unlockSecrets } from './progress.js';
 import { LOOKS } from './characters.js';
-import dogFur from '../assets/dog_fur.webp';
 import dogPortrait from '../assets/dog_portrait.webp';
 import dogPhoto from '../assets/dog_head_photo.webp';
 
@@ -27,7 +26,7 @@ async function loadCharacters() {
     await Promise.all(Object.entries(L.files).map(async ([k, url]) => { tex[k] = await load(url); }));
     chars[c.id] = { id: c.id, tex, meta: L.meta, portrait: L.portrait };
   }
-  const dog = { photo: await load(dogPhoto), fur: await load(dogFur) };
+  const dog = { photo: await load(dogPhoto) };
   return { chars, dog };
 }
 
