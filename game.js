@@ -710,6 +710,7 @@
     char = char0();
     $('titleBest').textContent = save.best;
     $('titleMallows').textContent = P.wallet(save);
+    $('titleFlights').textContent = save.stats.runs;
     const nxt = P.nextUnlock(save), shopNext = P.SHOP_CHARS.find((c) => !save.unlocked.includes(c.id)), secretNext = P.SECRET_CHARS.find((c) => !save.unlocked.includes(c.id));
     const face = $('teaser').querySelector('.teaser-face');
     if (nxt) {

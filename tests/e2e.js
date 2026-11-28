@@ -152,6 +152,7 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       const s = await page.evaluate(() => FlappyLab.save());
       ok(s.best >= 50 && s.unlocked.includes('critic') && s.selected === 'critic' && s.stats.runs >= 1, JSON.stringify({ best: s.best, u: s.unlocked, sel: s.selected }));
       ok(+(await page.textContent('#titleBest')) === s.best, 'title shows best');
+      ok(+(await page.textContent('#titleFlights')) === s.stats.runs, 'title shows flights ' + (await page.textContent('#titleFlights')) + ' vs ' + s.stats.runs);
       ok(s.pendingReveal.length === 0, 'reveal not repeated');
     });
     await check('badges sheet lists earned merit badges', async () => {
@@ -256,6 +257,7 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       ok(s.stats.runs === 1 && s.best === score, JSON.stringify({ runs: s.stats.runs, best: s.best, score }));
       ok(!!s.achievements.liftoff, 'first-flight badge');
       ok(+(await page.textContent('#titleBest')) === score, 'title shows the new best');
+      ok((await page.textContent('#titleFlights')) === '1', 'flight counter shows the quit flight');
       await page.waitForSelector('.toast', { timeout: 3000 });
     });
     await check('Pause -> Restart counts too and starts a fresh flight', async () => {

@@ -300,6 +300,7 @@ img{-webkit-user-drag:none;user-select:none}
 .rm *,.rm *::before,.rm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 @media (prefers-reduced-motion:reduce){.logo-a,.logo-b,.rays,.btn-play.breathe,.tcard.legend::after{animation:none!important}}
 @media (max-height:640px){.btn-play{min-height:58px;font-size:28px}.tile{height:58px}.logo{width:min(70%,270px)}.panel{padding:14px}.medal{width:70px;height:70px}.os b{font-size:34px}}
+@media (max-width:400px){.best-row{gap:6px}.best-row .chip{font-size:14px;padding:0 9px;height:30px;gap:4px}}
 @media (max-width:350px){.menu-row{gap:6px}.tile{font-size:13px}.row3 .btn{font-size:15px}}
 </style>
 <div id="app">
@@ -356,6 +357,7 @@ img{-webkit-user-drag:none;user-select:none}
       <div class="title-bottom">
         <div class="best-row">
           <span class="chip chip-best">Best <b id="titleBest">0</b></span>
+          <span class="chip chip-flights" aria-label="Flights taken">Flights <b id="titleFlights">0</b></span>
           <span class="chip chip-mallow" aria-label="Marshmallows in the bank"><i class="mi"></i><b id="titleMallows">0</b></span>
           <button id="teaser" class="teaser" aria-label="See all fliers">
             <span class="teaser-face"><img id="teaserImg" alt=""></span>
@@ -1736,6 +1738,7 @@ img{-webkit-user-drag:none;user-select:none}
     char = char0();
     $('titleBest').textContent = save.best;
     $('titleMallows').textContent = P.wallet(save);
+    $('titleFlights').textContent = save.stats.runs;
     const nxt = P.nextUnlock(save), shopNext = P.SHOP_CHARS.find((c) => !save.unlocked.includes(c.id)), secretNext = P.SECRET_CHARS.find((c) => !save.unlocked.includes(c.id));
     const face = $('teaser').querySelector('.teaser-face');
     if (nxt) {
