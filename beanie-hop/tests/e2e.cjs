@@ -177,6 +177,22 @@ const chickenOnScreen = (page) => page.evaluate(() => {
       assert(st === 'beanie', 'could not switch back: ' + st);
       await page.click('#shop-done');
     });
+    await check('the secret character: a silhouette until every achievement is earned, then wearable', async () => {
+      await page.click('#shop-btn');
+      assert(await page.isDisabled('#shop-curls') && (await page.textContent('#shop-curls')) === 'SECRET', 'should be locked');
+      assert(await page.locator('#shop-list img.secret').count() === 1, 'no silhouette');
+      await page.click('#shop-done');
+      await page.evaluate(() => { const s = BeanieHop.save(); localStorage.setItem('beanie-hop:v1', JSON.stringify({ ...s, achievements: Object.fromEntries(['row10','row25','row50','row100','row200','corn1','corn5run','corn100','logs10','pads5','rails10','speed30','dog_escape','die_car','die_train','die_water','die_eagle','games10','games50','shopper','flock'].map((k) => [k, 1])) })); });
+      await page.reload();
+      await page.waitForFunction(() => window.BeanieHop && BeanieHop.mode === 'title', null, { timeout: 15000 });
+      assert((await page.evaluate(() => BeanieHop.save().owned)).includes('curls'), 'not unlocked by all achievements');
+      await page.click('#shop-btn');
+      await page.click('#shop-curls');
+      const ch = await page.evaluate(() => BeanieHop.renderer.chicken.charId);
+      assert(ch === 'curls', 'could not wear her: ' + ch);
+      await page.click('#shop-beanie');
+      await page.click('#shop-done');
+    });
     await check('achievements screen lists every achievement with progress', async () => {
       await page.click('#trophy-btn');
       assert(await page.isVisible('#trophies'), 'not open');

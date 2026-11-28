@@ -75,13 +75,20 @@ export class UI {
     for (const c of CHARACTERS) {
       const st = shopState(save, c.id);
       const row = el('div', 'row-item' + (st.state === 'selected' ? ' current' : ''));
-      const img = el('img', 'mini'); img.src = chars[c.id].portrait; img.alt = '';
+      const img = el('img', 'mini' + (st.state === 'secret' ? ' secret' : '')); img.src = chars[c.id].portrait; img.alt = '';
       const info = el('div', 'info');
-      info.append(el('div', 'name', c.name), el('div', 'desc', c.blurb));
+      if (st.state === 'secret') {   // a silhouette until every achievement is earned
+        info.append(el('div', 'name', '???'), el('div', 'desc', 'Secret character: earn every achievement to unlock.'));
+        const bar = el('div', 'bar'), fill = el('i');
+        fill.style.width = Math.min(100, (100 * st.have) / st.need).toFixed(0) + '%';
+        bar.append(fill);
+        info.append(bar, el('div', 'need', st.have + ' / ' + st.need + ' achievements'));
+      } else info.append(el('div', 'name', c.name), el('div', 'desc', c.blurb));
       if (st.state === 'short') info.append(el('div', 'need', 'Need ' + st.short + ' more corn'));
       const btn = el('button', 'buy-btn ui');
       btn.id = 'shop-' + c.id;
       if (st.state === 'selected') { btn.textContent = 'WEARING'; btn.disabled = true; btn.classList.add('worn'); }
+      else if (st.state === 'secret') { btn.textContent = 'SECRET'; btn.disabled = true; }
       else if (st.state === 'owned') { btn.textContent = 'WEAR'; btn.onclick = (e) => { e.stopPropagation(); this.h.click(); this.h.select(c.id); }; }
       else {
         btn.append(el('span', 'corn-icon'), document.createTextNode(' ' + st.price));

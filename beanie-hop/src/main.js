@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import * as store from './storage.js';
-import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize } from './progress.js';
+import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize, unlockSecrets } from './progress.js';
 import { LOOKS } from './characters.js';
 import dogFace from '../assets/dog_head_front.webp';
 import dogFur from '../assets/dog_fur.webp';
@@ -44,7 +44,7 @@ async function start(hot = {}) {
   const canvas = document.getElementById('gl');
   const save = store.load();
   mergeHot(save, hot);
-  if (checkAchievements(save).length) store.save(save);   // players from before achievements get what they already earned
+  if (checkAchievements(save).length + unlockSecrets(save).length) store.save(save);   // players from before get what they already earned
   const sound = new Sound();
   sound.sfxOn = save.sfx; sound.musicOn = save.music;
 
@@ -100,6 +100,10 @@ async function start(hot = {}) {
       runUnlocked.push(a);
       ui.banner(a.name, '+' + a.reward + ' corn');
       sound.coin();
+    }
+    for (const id of unlockSecrets(save)) {   // the last achievement unlocks the secret character
+      ui.banner('Secret character!', characterInfo(id).name + ' is in Characters');
+      sound.best();
     }
     if (list.length) store.save(save);
   }
@@ -178,7 +182,7 @@ async function start(hot = {}) {
       } else if (e.type === 'eagleWarn') { ui.danger(true); sound.barkWarn(); lastBark = performance.now(); }
       else if (e.type === 'eagleWarnEnd') {
         ui.danger(false);
-        if (e.reason) { run.escapes++; ui.toast(e.reason === 'outran' ? 'OUTRAN IT!' : 'IT GOT TIRED!'); changed = true; }
+        if (e.reason) { run.escapes++; ui.toast('GOT AWAY!'); changed = true; }
       }
       else if (e.type === 'death') { ui.danger(false); onDeath(e.kind); }
     }
@@ -201,6 +205,7 @@ async function start(hot = {}) {
     save.hops += game.hops;
     const late = checkAchievements(save, run);
     for (const a of late) runUnlocked.push(a);
+    for (const id of unlockSecrets(save)) ui.banner('Secret character!', characterInfo(id).name + ' is in Characters');
     store.save(save);
     overTimer = kind === 'eagle' ? 1.35 : kind === 'train' ? 1.1 : 0.85;
     mode = 'over-wait';

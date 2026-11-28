@@ -93,8 +93,10 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
-- **Achievements:** 20, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
-- **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: outrun it (about 11 rows clear) or keep away for 12 s until it tires; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
+- **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
+- **Character polish:** 3D knit crown and cuff, hair shells and curls, feather textures, layered tail and wings, three-toed feet, sleeves, hems, zip, collar.
+- **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
+- **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.05 MB.
 - **Tests:**
   - `tests/progress.test.js`: 15 shop, achievement and save tests.
@@ -149,8 +151,7 @@ export const IDLE_DOG = 6;            // seconds without a hop before the dog co
 export const DOG_SPEED = 3.6;         // rows / second: the dog sprints
 export const DOG_START = 9.5;         // it appears this many rows behind you, just off the top of the screen
 export const DOG_POUNCE = 1.5;        // and pounces from this close
-export const DOG_ESCAPE = 1.5;        // get this many rows further ahead than where it started and it gives up
-export const DOG_TIRED = 12;          // ...or keep away from it this long and it tires out
+export const DOG_ESCAPE_ROWS = 7;     // get this many rows past where the chase started and it gives up
 export const CAM_FOLLOW = 3.2;        // how fast the camera catches up with a player ahead of it
 export const TRAIN_START = WRAP + 3;  // trains spawn this far off to the side
 export const TRAIN_WARN = 1.25;       // minimum seconds of warning lights before a train arrives
@@ -506,7 +507,7 @@ export class Game {
     this.tick = 0;
     this.eagleWarn = false;
     this.dog = null;   // row of the chasing dog while it is after you, else null
-    this.chaseT = 0;   // when the current chase started
+    this.chaseRow = 0; // your row when the current chase started
     this.escapes = 0;  // chases survived this run
     this.state = 'ready'; // ready -> playing -> dead
     this.p = { x: 0, r: 0, face: 'f', hop: null, log: null, bumpT: -9, bumpUntil: 0, bumpDir: 'f', lastMoveT: 0 };
@@ -583,23 +584,22 @@ export class Game {
     if (pr > this.cam) this.cam += (pr - this.cam) * (1 - Math.exp(-C.CAM_FOLLOW * dt));
     const behind = this.cam - pr;
     // the dog comes if you stand still for IDLE_DOG seconds, or fall too far behind the pressure line.
-    // Once it's after you, hopping doesn't call it off: outrun it, or keep away until it tires out.
+    // Once it's after you, hopping doesn't call it off: get DOG_ESCAPE_ROWS rows past where it started.
     const idle = p.hop ? 0 : this.t - p.lastMoveT;
     if (!this.eagleWarn && (idle >= C.IDLE_DOG || behind > C.EAGLE_WARN_MARGIN)) {
       this.eagleWarn = true;
-      this.chaseT = this.t;
+      this.chaseRow = p.r;
       if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;
       this.events.push({ type: 'eagleWarn' });
     }
     if (this.eagleWarn) {
       this.dog += C.DOG_SPEED * dt;
       if (this.dog >= pr - C.DOG_POUNCE) return this.die('eagle', { dogR: this.dog });
-      const outran = pr - this.dog > C.DOG_START + C.DOG_ESCAPE;
-      if (outran || this.t - this.chaseT > C.DOG_TIRED) {
+      if (p.r >= this.chaseRow + C.DOG_ESCAPE_ROWS) {   // landed 7 rows on (even mid-way through the next hop): it gives up
         this.eagleWarn = false;
         this.escapes++;
         p.lastMoveT = this.t;          // a fresh IDLE_DOG seconds before it can come back
-        this.events.push({ type: 'eagleWarnEnd', reason: outran ? 'outran' : 'tired' });
+        this.events.push({ type: 'eagleWarnEnd', reason: 'outran' });
       }
     } else if (this.dog !== null) {    // gave up: trots back off the top of the screen
       this.dog -= C.DOG_SPEED * 0.8 * dt;
@@ -1228,18 +1228,18 @@ test('outrun the dog and it gives up', () => {
   assert(g.state === 'playing' && !g.eagleWarn && ends.length === 1 && ends[0].reason === 'outran', JSON.stringify(ends));
   assert(g.escapes === 1, 'escape not counted');
 });
-test('keep ahead of it for 12 s and it gets tired', () => {
+test('the dog gives up exactly when you are 7 rows past where the chase began', () => {
   const g = custom({}, 1, 90);
   startChase(g);
-  const t0 = g.t, ends = [];
-  let next = g.t;
-  while (g.state === 'playing' && g.eagleWarn && g.t - t0 < 14) {
-    if (g.t >= next) { g.input('f'); next += 0.285; }   // just under the dog's speed: it gains a little, never enough
-    g.step(C.DT);
+  const from = g.p.r, ends = [];
+  for (let k = 1; k <= C.DOG_ESCAPE_ROWS; k++) {
+    g.input('f');
+    stepFor(g, 0.3);
     ends.push(...g.drainEvents().filter((e) => e.type === 'eagleWarnEnd'));
+    assert(g.state === 'playing', 'caught at hop ' + k);
+    if (k < C.DOG_ESCAPE_ROWS) assert(g.eagleWarn && !ends.length, `gave up after only ${k} rows`);
   }
-  assert(g.state === 'playing' && ends.length === 1 && ends[0].reason === 'tired', g.state + ' ' + JSON.stringify(ends));
-  assert(Math.abs(g.t - t0 - C.DOG_TIRED) < 0.1, 'tired after ' + (g.t - t0).toFixed(2) + ' s');
+  assert(!g.eagleWarn && ends.length === 1 && g.p.r - from === C.DOG_ESCAPE_ROWS && g.escapes === 1, `rows ${g.p.r - from}, ends ${ends.length}`);
 });
 // Grok F1 / ChatGPT F11
 test('a landing 0.25 past a log end still holds (documented tolerance)', () => {
@@ -1285,11 +1285,12 @@ process.exit(fail ? 1 : 0);
 // The hero: a voxel chicken whose head is a real person's face from a photo.
 // The face is the front of the head cube (generated by tools/make_face.py), their beanie or hair wraps the
 // top and sides, and the comb, beak and wattle are real geometry attached to that head.
-// Each character (src/characters.js) picks the textures, a body (feathers, a tee, a puffer jacket) and a
-// topper (comb, cowlick, pom-pom).
+// Each character (src/characters.js) picks the textures, a body (feathers, a tee, a puffer jacket), what
+// covers the head in 3D (a knit cuff and crown, a shell of hair, curls) and a topper (comb, cowlick, pom-pom).
 import * as THREE from 'three';
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
+import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
 
 const HEAD_W = 0.76, HEAD_H = 0.925, HEAD_D = 0.6;   // big bobble-head: the face is the star (texture aspect 512:624)
 const SCALE = 1.1;
@@ -1306,26 +1307,50 @@ const boxMesh = (w, h, d, mat, x, y, z) => {
 };
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-function pufferTexture(hex) {
+function canvasTex(size, draw, repeat = 1) {
   const c = document.createElement('canvas');
-  c.width = 32; c.height = 32;
-  const g = c.getContext('2d');
-  const base = new THREE.Color(hex);
-  g.fillStyle = '#' + base.getHexString(); g.fillRect(0, 0, 32, 32);
-  g.fillStyle = 'rgba(255,255,255,0.18)';
-  for (let y = 0; y < 32; y += 8) g.fillRect(0, y + 1, 32, 3);   // puffy highlight on each baffle
-  g.fillStyle = 'rgba(0,0,0,0.28)';
-  for (let y = 7; y < 32; y += 8) g.fillRect(0, y, 32, 1);       // stitch line
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
   return t;
 }
+
+function pufferTexture(hex) {
+  const base = '#' + new THREE.Color(hex).getHexString();
+  return canvasTex(32, (g) => {
+    g.fillStyle = base; g.fillRect(0, 0, 32, 32);
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let y = 0; y < 32; y += 8) g.fillRect(0, y + 1, 32, 3);   // puffy highlight on each baffle
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let y = 7; y < 32; y += 8) g.fillRect(0, y, 32, 1);       // stitch line
+  });
+}
+
+let featherTex = null;
+function featherTexture() {   // white with soft scalloped feather rows
+  if (featherTex) return featherTex;
+  featherTex = canvasTex(32, (g) => {
+    g.fillStyle = '#f8f5ef'; g.fillRect(0, 0, 32, 32);
+    g.strokeStyle = 'rgba(150,138,118,0.28)';
+    g.lineWidth = 1;
+    for (let y = 0; y < 40; y += 8) {
+      for (let x = (y / 8) % 2 ? 4 : 0; x < 40; x += 8) { g.beginPath(); g.arc(x, y, 4, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }
+    }
+  }, 2);
+  return featherTex;
+}
+
+const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 
 export class Chicken {
   /**
    * char: { id, tex: { front, sideL, sideR, back, top } (THREE.Textures), meta (face_meta.json),
-   *         look: { body: 'feathers' | 'tee' | 'puffer', bodyColor, topper: 'comb' | 'tuft' | 'pom', hairColor, pomColors } }
+   *         look: { body: 'feathers' | 'tee' | 'puffer', bodyColor, cover: 'knit' | 'hair', cuffLine,
+   *                 topper: 'comb' | 'tuft' | 'pom', hairColor, hairColor2, curls, pomColors } }
    */
   constructor(char) {
     const { tex, meta } = char;
@@ -1335,39 +1360,67 @@ export class Chicken {
     this.pose = new THREE.Group();       // squash & stretch, death poses
     this.root.add(this.pose);
 
-    const white = lambert({ color: PAL.white });
+    const feathers = lambert({ map: featherTexture() });
     const orange = lambert({ color: PAL.orange });
     const red = lambert({ color: PAL.red });
     const bodyMat = look.body === 'tee' ? lambert({ color: look.bodyColor || 0xd8262e })
       : look.body === 'puffer' ? lambert({ map: pufferTexture(look.bodyColor || 0x8b9099) })
-      : white;
-    const wingMat = look.body === 'puffer' ? bodyMat : white;   // puffer sleeves; a tee leaves the feathery wings out
-    this.mats = { white, orange, red, body: bodyMat };
+      : feathers;
+    const wingMat = look.body === 'puffer' ? bodyMat : feathers;   // puffer sleeves; a tee leaves feathery wings out
+    const vc = lambert({ vertexColors: true });                    // merged detail meshes
+    this.mats = { feathers, orange, red, body: bodyMat };
 
-    // legs + feet
+    // legs + three-toed feet (one merged mesh per foot)
     this.legs = [];
     for (const s of [-1, 1]) {
       const leg = new THREE.Group();
       leg.position.set(s * 0.12, LEG_H, 0.02);
       leg.add(boxMesh(0.06, LEG_H, 0.06, orange, 0, -LEG_H, 0));
-      leg.add(boxMesh(0.12, 0.035, 0.17, orange, 0, -LEG_H, 0.04));
+      const foot = new VoxelBuilder();
+      for (const dx of [-0.045, 0, 0.045]) foot.box(0.04, 0.035, 0.13, dx * (dx ? 1.25 : 1), 0, 0.06 + (dx ? -0.01 : 0), PAL.orange, NO_BOTTOM);
+      foot.box(0.035, 0.03, 0.07, 0, 0, -0.04, shade(PAL.orange, 0.85), NO_BOTTOM);
+      const fm = new THREE.Mesh(foot.build(), vc);
+      fm.position.y = -LEG_H;
+      leg.add(fm);
       this.pose.add(leg);
       this.legs.push(leg);
     }
-    // body, tail, wings
+    // body
     this.body = boxMesh(BODY_W, BODY_H, BODY_D, bodyMat, 0, LEG_H, -0.04);
-    if (look.body === 'puffer') this.pose.add(boxMesh(0.3, 0.07, 0.1, lambert({ color: 0x2b2d33 }), 0, LEG_H + BODY_H - 0.04, 0.2)); // collar
     this.pose.add(this.body);
-    const tail = boxMesh(0.3, 0.2, 0.12, white, 0, LEG_H + 0.24, -0.34);
-    tail.rotation.x = -0.35;
+    const trim = new VoxelBuilder();   // hems, collars, zips: one mesh
+    const front = -0.04 + BODY_D / 2;
+    if (look.body === 'tee') {
+      const c = look.bodyColor || 0xd8262e;
+      trim.box(BODY_W + 0.012, 0.055, BODY_D + 0.012, 0, LEG_H, -0.04, shade(c, 0.78));                  // hem
+      trim.box(0.3, 0.045, 0.1, 0, LEG_H + BODY_H - 0.035, front - 0.04, shade(c, 0.7));              // neckline
+    } else if (look.body === 'puffer') {
+      trim.box(0.026, BODY_H - 0.07, 0.012, 0, LEG_H + 0.03, front + 0.006, 0x2b2d33);              // zip
+      trim.box(0.05, 0.05, 0.014, 0, LEG_H + BODY_H - 0.13, front + 0.008, 0xb8bec6);              // zip pull
+      trim.box(0.48, 0.1, 0.5, 0, LEG_H + BODY_H - 0.05, -0.02, shade(look.bodyColor || 0x8b9099, 0.72)); // stand collar
+    } else {
+      trim.box(0.47, 0.08, 0.47, 0, LEG_H + BODY_H - 0.07, -0.01, 0xf2eee6);                        // neck ruff
+      trim.box(0.3, 0.16, 0.03, 0, LEG_H + 0.1, front + 0.012, 0xfbf9f4);                           // fluffy chest
+    }
+    if (!trim.empty) this.pose.add(new THREE.Mesh(trim.build(), vc));
+    // tail: three fanned feathers
+    const tail = new THREE.Group();
+    tail.position.set(0, LEG_H + 0.26, -0.3);
+    for (const [rz, h] of [[-0.38, 0.22], [0, 0.27], [0.38, 0.22]]) {
+      const f = boxMesh(0.09, h, 0.06, feathers, Math.sin(rz) * 0.05, 0, 0);
+      f.rotation.set(-0.5, 0, rz);
+      tail.add(f);
+    }
     this.pose.add(tail);
-    this.pose.add(boxMesh(0.18, 0.1, 0.08, white, 0, LEG_H + 0.42, -0.36));
+    // wings: a main wing with a layer of longer flight feathers; tees add a sleeve on top
     this.wings = [];
     for (const s of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(s * (BODY_W / 2), LEG_H + BODY_H - 0.06, -0.06);
-      const w = boxMesh(0.07, 0.26, 0.34, wingMat, s * 0.035, -0.26, 0);
+      const w = boxMesh(0.07, 0.24, 0.3, wingMat, s * 0.035, -0.24, 0.02);
       pivot.add(w);
+      if (look.body !== 'puffer') pivot.add(boxMesh(0.06, 0.12, 0.2, lambert({ map: featherTexture(), color: 0xe6e1d6 }), s * 0.04, -0.3, -0.1));
+      if (look.body === 'tee') pivot.add(boxMesh(0.085, 0.1, 0.32, lambert({ color: look.bodyColor || 0xd8262e }), s * 0.035, -0.09, 0.02));
       this.pose.add(pivot);
       this.wings.push({ pivot, s });
     }
@@ -1378,45 +1431,92 @@ export class Chicken {
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
     const faceMat = lambert({ map: tex.front, emissive: 0xffffff, emissiveMap: tex.front, emissiveIntensity: 0.14 });
     const knit = (map) => lambert({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.08 });
-    const headMats = [knit(tex.sideR), knit(tex.sideL), knit(tex.top), white, faceMat, knit(tex.back)];
+    const headMats = [knit(tex.sideR), knit(tex.sideL), knit(tex.top), feathers, faceMat, knit(tex.back)];
     const headBox = new THREE.Mesh(new THREE.BoxGeometry(HEAD_W, HEAD_H, HEAD_D), headMats);
     headBox.position.y = HEAD_H / 2;
     headBox.castShadow = true;
     this.head.add(headBox);
     this.faceMat = faceMat;
 
-    // topper: the comb pokes out of the beanie; a cowlick sticks out of hair; a pom-pom sits on a bobble hat
+    // what covers the head in 3D: a knit crown + folded cuff, or a shell of hair standing proud of the head
+    let top = HEAD_H;
+    const topMat = knit(tex.top);
+    if (look.cover === 'knit') {
+      const cuffY = HEAD_H * (1 - (look.cuffLine || 0.4)) - 0.02, t = 0.035, ch = 0.11;
+      this.head.add(boxMesh(t, ch, HEAD_D + t, topMat, -(HEAD_W / 2 + t / 2 - 0.004), cuffY, -t / 2));
+      this.head.add(boxMesh(t, ch, HEAD_D + t, topMat, HEAD_W / 2 + t / 2 - 0.004, cuffY, -t / 2));
+      this.head.add(boxMesh(HEAD_W + 2 * t, ch, t, topMat, 0, cuffY, -(HEAD_D / 2 + t / 2 - 0.004)));
+      this.head.add(boxMesh(HEAD_W - 0.1, 0.07, HEAD_D - 0.1, topMat, 0, HEAD_H, -0.01));       // rounded crown
+      top = HEAD_H + 0.07;
+    } else if (look.cover === 'hair') {
+      const shell = boxMesh(HEAD_W + 0.05, HEAD_H * 0.36 + 0.04, HEAD_D + 0.03, topMat, 0, HEAD_H * 0.64, -0.03);
+      this.head.add(shell);           // its front face sits just behind the photo, so only top, sides and back show
+      top = HEAD_H + 0.04;
+    }
+    if (look.curls) {                 // big curls framing the face and falling to the shoulders
+      const cb = new VoxelBuilder();
+      const c1 = look.hairColor || 0x6b3f28, c2 = look.hairColor2 || shade(c1, 1.25);
+      let n = 0;
+      for (const s of [-1, 1]) {
+        for (const [y, z, sz] of [[0.6, 0.2, 0.15], [0.6, 0.02, 0.16], [0.62, -0.18, 0.15], [0.35, 0.22, 0.16], [0.33, 0.03, 0.17], [0.35, -0.17, 0.15],
+          [0.1, 0.2, 0.15], [0.08, 0.02, 0.16], [0.1, -0.16, 0.14], [-0.12, 0.15, 0.13], [-0.14, -0.04, 0.14]]) {
+          cb.box(sz, sz, sz, s * (HEAD_W / 2 + sz / 2 - 0.03), y * HEAD_H - 0.05, z, n++ % 3 ? c1 : c2);
+        }
+      }
+      for (const [x, y] of [[-0.26, 0.62], [0, 0.66], [0.26, 0.62], [-0.22, 0.36], [0.05, 0.38], [0.27, 0.34], [-0.15, 0.1], [0.14, 0.08]]) {
+        cb.box(0.17, 0.17, 0.12, x, y * HEAD_H - 0.05, -(HEAD_D / 2 + 0.03), n++ % 3 ? c1 : c2);
+      }
+      const curlsMesh = new THREE.Mesh(cb.build(), vc);
+      curlsMesh.castShadow = true;
+      this.head.add(curlsMesh);
+      this.curlsMesh = curlsMesh;
+    }
+
+    // topper: the comb pokes out of the hat or hair; a cowlick sticks up; a pom-pom sits on a bobble hat
     const combX = 0.02;
     if (look.topper === 'pom') {
       const [pc, pc2] = look.pomColors || [0xe8424b, 0xffffff];
-      this.head.add(boxMesh(0.24, 0.16, 0.24, lambert({ color: pc }), 0, HEAD_H, -0.02));
-      this.head.add(boxMesh(0.18, 0.06, 0.18, lambert({ color: pc }), 0, HEAD_H + 0.16, -0.02));
-      for (const [x, z] of [[-0.07, 0.06], [0.06, -0.08], [0.09, 0.07], [-0.08, -0.07]]) this.head.add(boxMesh(0.05, 0.05, 0.05, lambert({ color: pc2 }), x, HEAD_H + 0.12, z));
+      const pom = new VoxelBuilder();
+      pom.box(0.24, 0.16, 0.24, 0, top, -0.02, pc);
+      pom.box(0.18, 0.06, 0.18, 0, top + 0.16, -0.02, pc);
+      pom.box(0.28, 0.1, 0.14, 0, top + 0.03, -0.02, shade(pc, 0.92));
+      for (const [x, z] of [[-0.07, 0.06], [0.06, -0.08], [0.09, 0.07], [-0.08, -0.07], [0.0, 0.1]]) pom.box(0.05, 0.05, 0.05, x, top + 0.12, z, pc2);
+      this.head.add(new THREE.Mesh(pom.build(), vc));
     } else {
       const back = look.topper === 'tuft' ? -0.08 : 0;
-      this.head.add(boxMesh(0.09, 0.1, 0.12, red, combX, HEAD_H, 0.1 + back));
-      this.head.add(boxMesh(0.09, 0.15, 0.12, red, combX, HEAD_H, -0.02 + back));
-      this.head.add(boxMesh(0.09, 0.09, 0.12, red, combX, HEAD_H, -0.14 + back));
+      const comb = new VoxelBuilder();
+      comb.box(0.09, 0.1, 0.12, combX, top - 0.01, 0.1 + back, PAL.red);
+      comb.box(0.09, 0.16, 0.12, combX, top - 0.01, -0.02 + back, PAL.red);
+      comb.box(0.09, 0.09, 0.12, combX, top - 0.01, -0.14 + back, PAL.red);
+      comb.box(0.092, 0.03, 0.1, combX, top + 0.12, -0.02 + back, shade(PAL.red, 1.15));    // highlight
+      this.head.add(new THREE.Mesh(comb.build(), vc));
     }
     if (look.topper === 'tuft') {
       const hair = lambert({ color: look.hairColor || 0x3a2a1c });
       for (const [x, h, rz, rx] of [[-0.06, 0.2, 0.35, 0.25], [-0.02, 0.26, 0.05, 0.3], [0.03, 0.18, -0.3, 0.2]]) {
-        const strand = boxMesh(0.05, h, 0.05, hair, x, HEAD_H - 0.02, 0.16);
+        const strand = boxMesh(0.05, h, 0.05, hair, x, top - 0.04, 0.16);
         strand.rotation.set(rx, 0, rz);
         this.head.add(strand);
       }
     }
-    // beak + wattle under the chin, lined up with the face in the photo
+    // beak (with a darker lower half and nostrils) + wattle under the chin, lined up with the face in the photo
     const chinX = ((meta && meta.chin ? meta.chin[0] : 0.55) - 0.5) * HEAD_W;
     const chinY = HEAD_H * (1 - (meta && meta.chin ? meta.chin[1] : 0.9));
-    this.beak = boxMesh(0.15, 0.09, 0.14, orange, chinX, Math.max(0.005, chinY - 0.085), HEAD_D / 2 + 0.06);
+    const by = Math.max(0.005, chinY - 0.085), bz = HEAD_D / 2;
+    const beak = new VoxelBuilder();
+    beak.box(0.15, 0.06, 0.14, chinX, by + 0.03, bz + 0.07, PAL.orange);
+    beak.box(0.13, 0.035, 0.12, chinX, by, bz + 0.07, 0xd9861a);
+    beak.box(0.025, 0.012, 0.012, chinX - 0.035, by + 0.085, bz + 0.12, 0x8a4b12, NO_BOTTOM);
+    beak.box(0.025, 0.012, 0.012, chinX + 0.035, by + 0.085, bz + 0.12, 0x8a4b12, NO_BOTTOM);
+    beak.box(0.08, 0.12, 0.05, chinX, chinY - 0.2, bz + 0.03, PAL.red);                           // wattle
+    beak.box(0.06, 0.05, 0.04, chinX, chinY - 0.25, bz + 0.035, shade(PAL.red, 0.85));
+    this.beak = new THREE.Mesh(beak.build(), vc);
     this.head.add(this.beak);
-    this.head.add(boxMesh(0.1, 0.03, 0.1, lambert({ color: 0xd9861a }), chinX, Math.max(0.005, chinY - 0.085) - 0.005, HEAD_D / 2 + 0.07));
-    this.head.add(boxMesh(0.08, 0.12, 0.05, red, chinX, chinY - 0.2, HEAD_D / 2 + 0.03));
     this.pose.add(this.head);
 
-    // only the big volumes cast shadows; comb, beak, wattle and feet are too small to matter (Gemini review F4)
-    const major = new Set([this.body, headBox, ...this.wings.map((w) => w.pivot.children[0]), tail, ...this.legs.map((l) => l.children[0])]);
+    // only the big volumes cast shadows; small details are too small to matter (Gemini review F4)
+    const major = new Set([this.body, headBox, ...this.wings.map((w) => w.pivot.children[0]), ...this.legs.map((l) => l.children[0])]);
+    if (this.curlsMesh) major.add(this.curlsMesh);
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = major.has(o); o.receiveShadow = false; } });
     this.root.scale.setScalar(SCALE);
 

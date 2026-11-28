@@ -103,8 +103,10 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
-- **Achievements:** 20, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
-- **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: outrun it (about 11 rows clear) or keep away for 12 s until it tires; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
+- **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
+- **Character polish:** 3D knit crown and cuff, hair shells and curls, feather textures, layered tail and wings, three-toed feet, sleeves, hems, zip, collar.
+- **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
+- **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.05 MB.
 - **Tests:**
   - `tests/progress.test.js`: 15 shop, achievement and save tests.
@@ -159,8 +161,7 @@ export const IDLE_DOG = 6;            // seconds without a hop before the dog co
 export const DOG_SPEED = 3.6;         // rows / second: the dog sprints
 export const DOG_START = 9.5;         // it appears this many rows behind you, just off the top of the screen
 export const DOG_POUNCE = 1.5;        // and pounces from this close
-export const DOG_ESCAPE = 1.5;        // get this many rows further ahead than where it started and it gives up
-export const DOG_TIRED = 12;          // ...or keep away from it this long and it tires out
+export const DOG_ESCAPE_ROWS = 7;     // get this many rows past where the chase started and it gives up
 export const CAM_FOLLOW = 3.2;        // how fast the camera catches up with a player ahead of it
 export const TRAIN_START = WRAP + 3;  // trains spawn this far off to the side
 export const TRAIN_WARN = 1.25;       // minimum seconds of warning lights before a train arrives
@@ -483,7 +484,7 @@ export class Game {
     this.tick = 0;
     this.eagleWarn = false;
     this.dog = null;   // row of the chasing dog while it is after you, else null
-    this.chaseT = 0;   // when the current chase started
+    this.chaseRow = 0; // your row when the current chase started
     this.escapes = 0;  // chases survived this run
     this.state = 'ready'; // ready -> playing -> dead
     this.p = { x: 0, r: 0, face: 'f', hop: null, log: null, bumpT: -9, bumpUntil: 0, bumpDir: 'f', lastMoveT: 0 };
@@ -560,23 +561,22 @@ export class Game {
     if (pr > this.cam) this.cam += (pr - this.cam) * (1 - Math.exp(-C.CAM_FOLLOW * dt));
     const behind = this.cam - pr;
     // the dog comes if you stand still for IDLE_DOG seconds, or fall too far behind the pressure line.
-    // Once it's after you, hopping doesn't call it off: outrun it, or keep away until it tires out.
+    // Once it's after you, hopping doesn't call it off: get DOG_ESCAPE_ROWS rows past where it started.
     const idle = p.hop ? 0 : this.t - p.lastMoveT;
     if (!this.eagleWarn && (idle >= C.IDLE_DOG || behind > C.EAGLE_WARN_MARGIN)) {
       this.eagleWarn = true;
-      this.chaseT = this.t;
+      this.chaseRow = p.r;
       if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;
       this.events.push({ type: 'eagleWarn' });
     }
     if (this.eagleWarn) {
       this.dog += C.DOG_SPEED * dt;
       if (this.dog >= pr - C.DOG_POUNCE) return this.die('eagle', { dogR: this.dog });
-      const outran = pr - this.dog > C.DOG_START + C.DOG_ESCAPE;
-      if (outran || this.t - this.chaseT > C.DOG_TIRED) {
+      if (p.r >= this.chaseRow + C.DOG_ESCAPE_ROWS) {   // landed 7 rows on (even mid-way through the next hop): it gives up
         this.eagleWarn = false;
         this.escapes++;
         p.lastMoveT = this.t;          // a fresh IDLE_DOG seconds before it can come back
-        this.events.push({ type: 'eagleWarnEnd', reason: outran ? 'outran' : 'tired' });
+        this.events.push({ type: 'eagleWarnEnd', reason: 'outran' });
       }
     } else if (this.dog !== null) {    // gave up: trots back off the top of the screen
       this.dog -= C.DOG_SPEED * 0.8 * dt;
@@ -1205,18 +1205,18 @@ test('outrun the dog and it gives up', () => {
   assert(g.state === 'playing' && !g.eagleWarn && ends.length === 1 && ends[0].reason === 'outran', JSON.stringify(ends));
   assert(g.escapes === 1, 'escape not counted');
 });
-test('keep ahead of it for 12 s and it gets tired', () => {
+test('the dog gives up exactly when you are 7 rows past where the chase began', () => {
   const g = custom({}, 1, 90);
   startChase(g);
-  const t0 = g.t, ends = [];
-  let next = g.t;
-  while (g.state === 'playing' && g.eagleWarn && g.t - t0 < 14) {
-    if (g.t >= next) { g.input('f'); next += 0.285; }   // just under the dog's speed: it gains a little, never enough
-    g.step(C.DT);
+  const from = g.p.r, ends = [];
+  for (let k = 1; k <= C.DOG_ESCAPE_ROWS; k++) {
+    g.input('f');
+    stepFor(g, 0.3);
     ends.push(...g.drainEvents().filter((e) => e.type === 'eagleWarnEnd'));
+    assert(g.state === 'playing', 'caught at hop ' + k);
+    if (k < C.DOG_ESCAPE_ROWS) assert(g.eagleWarn && !ends.length, `gave up after only ${k} rows`);
   }
-  assert(g.state === 'playing' && ends.length === 1 && ends[0].reason === 'tired', g.state + ' ' + JSON.stringify(ends));
-  assert(Math.abs(g.t - t0 - C.DOG_TIRED) < 0.1, 'tired after ' + (g.t - t0).toFixed(2) + ' s');
+  assert(!g.eagleWarn && ends.length === 1 && g.p.r - from === C.DOG_ESCAPE_ROWS && g.escapes === 1, `rows ${g.p.r - from}, ends ${ends.length}`);
 });
 // Grok F1 / ChatGPT F11
 test('a landing 0.25 past a log end still holds (documented tolerance)', () => {

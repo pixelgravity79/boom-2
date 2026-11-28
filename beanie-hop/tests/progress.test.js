@@ -1,13 +1,13 @@
 // Shop, achievements and save-data tests.  Run: node tests/progress.test.js
-import { CHARACTERS, ACHIEVEMENTS, DEFAULT_SAVE, newRun, checkAchievements, finishRun, shopState, buy, select, sanitize } from '../src/progress.js';
+import { CHARACTERS, ACHIEVEMENTS, DEFAULT_SAVE, newRun, checkAchievements, finishRun, shopState, buy, select, sanitize, unlockSecrets } from '../src/progress.js';
 
 let pass = 0, fail = 0;
 const test = (n, f) => { try { f(); pass++; console.log('  ok   ' + n); } catch (e) { fail++; console.log('  FAIL ' + n + '\n       ' + e.message); } };
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 
 console.log('catalogue');
-test('three characters, the original is free, ids and achievement ids are unique', () => {
-  assert(CHARACTERS.length === 3 && CHARACTERS[0].id === 'beanie' && CHARACTERS[0].price === 0);
+test('four characters (one secret), the original is free, ids and achievement ids are unique', () => {
+  assert(CHARACTERS.length === 4 && CHARACTERS[0].id === 'beanie' && CHARACTERS[0].price === 0 && CHARACTERS.filter((c) => c.secret).length === 1);
   assert(new Set(CHARACTERS.map((c) => c.id)).size === CHARACTERS.length);
   assert(new Set(ACHIEVEMENTS.map((a) => a.id)).size === ACHIEVEMENTS.length && ACHIEVEMENTS.length >= 18);
   for (const a of ACHIEVEMENTS) assert(a.name && a.desc && a.reward > 0, a.id);
@@ -84,6 +84,27 @@ test('progress bars report have/need', () => {
   const s = DEFAULT_SAVE(); s.games = 4;
   const g = ACHIEVEMENTS.find((a) => a.id === 'games10');
   assert(JSON.stringify(g.progress(s, null)) === '[4,10]');
+});
+
+test('the secret character cannot be bought, whatever your corn', () => {
+  const s = DEFAULT_SAVE(); s.corn = 99999;
+  const st = shopState(s, 'curls');
+  assert(st.state === 'secret' && st.need === ACHIEVEMENTS.length, JSON.stringify(st));
+  assert(!buy(s, 'curls') && !select(s, 'curls') && s.corn === 99999);
+});
+test('earning every achievement unlocks the secret character, once', () => {
+  const s = DEFAULT_SAVE();
+  for (const a of ACHIEVEMENTS.slice(1)) s.achievements[a.id] = 1;
+  assert(unlockSecrets(s).length === 0, 'unlocked one achievement early');
+  s.achievements[ACHIEVEMENTS[0].id] = 1;
+  assert(unlockSecrets(s).join() === 'curls' && s.owned.includes('curls'), 'not unlocked');
+  assert(unlockSecrets(s).length === 0, 'unlocked twice');
+  assert(select(s, 'curls') && s.selected === 'curls');
+});
+test('Full Flock needs only the shop characters (no circular unlock)', () => {
+  const s = DEFAULT_SAVE(); s.corn = 150;
+  buy(s, 'redtee'); buy(s, 'pompom');
+  assert(checkAchievements(s).some((a) => a.id === 'flock'), 'flock should not need the secret character');
 });
 
 console.log('saves');

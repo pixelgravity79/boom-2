@@ -7,9 +7,9 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 **Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
 
 **Characters and achievements:**
-- Three characters: **Beanie** (the original), **Red Tee** (50 corn) and **Pom-Pom** (100 corn), bought with corn in the Characters screen.
-- 20 achievements, each paying a corn bonus.
-- Stand still for 6 seconds and the family dog comes after you. Outrun it or outlast it (12 s), or it pounces. In the code it's still called the "eagle".
+- Four characters: **Beanie** (the original), **Red Tee** (50 corn), **Pom-Pom** (100 corn) and **Curls**, a secret character unlocked by earning every achievement.
+- 21 achievements, each paying a corn bonus.
+- Stand still for 6 seconds and the family dog comes after you. Get 7 rows past where the chase began and it gives up, or it pounces. In the code it's still called the "eagle".
 - Progress is saved in the browser, and older saves are upgraded automatically.
 
 **Controls:**
@@ -39,7 +39,7 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/main.js`, `src/ui.js`, `src/input.js`, `src/audio.js`, `src/storage.js` | game loop, menus/HUD, controls, synthesized sound, saving |
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | face and beanie textures made from the photo |
-| `assets-src/*-photo.webp` | the original photos (Beanie, Red Tee, Pom-Pom) |
+| `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |
 | `tools/make_dog.py` | dog photo to the chaser's face and fur textures (rembg cut-out) |
 | `tools/make_face.py` | photo to head textures (MediaPipe landmarks and segmentation); `--prefix` and `--style knit` or `--style hair` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |

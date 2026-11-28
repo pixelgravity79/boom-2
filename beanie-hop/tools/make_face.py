@@ -119,6 +119,21 @@ def hair(w, h, palette, seed):
     return np.clip(img, 0, 1)
 
 
+def curly(w, h, palette, seed):
+    """Curly hair: the hair base covered in small ringlets, dark inside, light on the rim."""
+    img = hair(w, h, palette, seed)
+    rng = np.random.default_rng(seed + 100)
+    pal = np.array(palette)
+    yy, xx = np.mgrid[0:h, 0:w]
+    for _ in range(int(w * h / 90)):
+        cx, cy, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(3.5, 6.5)
+        d = np.hypot(xx - cx, yy - cy)
+        ring = (d > r - 1.6) & (d < r)
+        img[ring] = img[ring] * 0.55 + pal[2] * 0.45 * rng.uniform(0.8, 1.1)
+        img[d < r - 2.5] *= 0.93
+    return np.clip(img, 0, 1)
+
+
 def to_img(f, alpha=None):
     a = (np.clip(f, 0, 1) * 255 + 0.5).astype(np.uint8)
     if alpha is not None:
@@ -133,7 +148,7 @@ def main():
     ap.add_argument('--out', default='assets')
     ap.add_argument('--debug', default=None)
     ap.add_argument('--prefix', default='', help='output file prefix, e.g. redtee_')
-    ap.add_argument('--style', default='knit', choices=['knit', 'hair'], help='what covers the top and sides of the head')
+    ap.add_argument('--style', default='knit', choices=['knit', 'hair', 'curly'], help='what covers the top and sides of the head')
     o = ap.parse_args()
     os.makedirs(o.out, exist_ok=True)
 
@@ -195,7 +210,7 @@ def main():
     lum = bp.mean(-1)
     q = np.percentile(lum, [25, 60, 90])
     pal = [bp[np.abs(lum - qi) < 0.05].mean(0).tolist() for qi in q]
-    if o.style == 'hair':  # graded dark hair drifts grey-green; pull it back to the warm brown seen in the photo
+    if o.style in ('hair', 'curly'):  # graded dark hair drifts grey-green; pull it back to the warm brown seen in the photo
         warm = np.array([1.22, 1.0, 0.8])
         pal = [np.clip(np.array(c) * warm * 1.1, 0, 1).tolist() for c in pal]
     stripe_dark = (np.array(pal[0]) * 0.75).tolist()
@@ -211,7 +226,7 @@ def main():
 
     def side(f_front, f_back, seed):
         fe2 = feathers(SIDE, SIDE, seed)
-        kn = knit(SIDE, SIDE, pal, seed + 1) if o.style == 'knit' else hair(SIDE, SIDE, pal, seed + 1)
+        kn = knit(SIDE, SIDE, pal, seed + 1) if o.style == 'knit' else (curly if o.style == 'curly' else hair)(SIDE, SIDE, pal, seed + 1)
         yy, xx = np.mgrid[0:SIDE, 0:SIDE] / SIDE
         line = f_front + (f_back - f_front) * xx
         wob = 0.012 * np.sin(xx * 40)
@@ -223,7 +238,7 @@ def main():
 
     # side textures are mapped so u runs back->front on the left face and front->back on the right face
     # above the hair / hat in the photo, the front of the head is the same hair / knit as the top, not feathers
-    cover = knit(FRONT_W, FRONT_H, pal, 23) if o.style == 'knit' else hair(FRONT_W, FRONT_H, pal, 23)
+    cover = knit(FRONT_W, FRONT_H, pal, 23) if o.style == 'knit' else (curly if o.style == 'curly' else hair)(FRONT_W, FRONT_H, pal, 23)
     above = np.zeros((FRONT_H, FRONT_W), np.float32)
     rows = np.arange(FRONT_H)[:, None]
     has = m > 0.5
@@ -243,7 +258,7 @@ def main():
         stripe_light = [min(1, v * 1.1) for v in pal[2]]
         top = knit(SIDE, SIDE, pal, 19, rows=[(0, 40, stripe_dark), (40, 56, stripe_light), (200, 216, stripe_light), (216, 256, stripe_dark)])
     else:
-        top = hair(SIDE, SIDE, pal, 19)
+        top = (curly if o.style == 'curly' else hair)(SIDE, SIDE, pal, 19)
     to_img(top).save(out('head_top.webp'), quality=88)
 
     # portrait cut-out for the UI

@@ -13,7 +13,7 @@ export class Game {
     this.tick = 0;
     this.eagleWarn = false;
     this.dog = null;   // row of the chasing dog while it is after you, else null
-    this.chaseT = 0;   // when the current chase started
+    this.chaseRow = 0; // your row when the current chase started
     this.escapes = 0;  // chases survived this run
     this.state = 'ready'; // ready -> playing -> dead
     this.p = { x: 0, r: 0, face: 'f', hop: null, log: null, bumpT: -9, bumpUntil: 0, bumpDir: 'f', lastMoveT: 0 };
@@ -90,23 +90,22 @@ export class Game {
     if (pr > this.cam) this.cam += (pr - this.cam) * (1 - Math.exp(-C.CAM_FOLLOW * dt));
     const behind = this.cam - pr;
     // the dog comes if you stand still for IDLE_DOG seconds, or fall too far behind the pressure line.
-    // Once it's after you, hopping doesn't call it off: outrun it, or keep away until it tires out.
+    // Once it's after you, hopping doesn't call it off: get DOG_ESCAPE_ROWS rows past where it started.
     const idle = p.hop ? 0 : this.t - p.lastMoveT;
     if (!this.eagleWarn && (idle >= C.IDLE_DOG || behind > C.EAGLE_WARN_MARGIN)) {
       this.eagleWarn = true;
-      this.chaseT = this.t;
+      this.chaseRow = p.r;
       if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;
       this.events.push({ type: 'eagleWarn' });
     }
     if (this.eagleWarn) {
       this.dog += C.DOG_SPEED * dt;
       if (this.dog >= pr - C.DOG_POUNCE) return this.die('eagle', { dogR: this.dog });
-      const outran = pr - this.dog > C.DOG_START + C.DOG_ESCAPE;
-      if (outran || this.t - this.chaseT > C.DOG_TIRED) {
+      if (p.r >= this.chaseRow + C.DOG_ESCAPE_ROWS) {   // landed 7 rows on (even mid-way through the next hop): it gives up
         this.eagleWarn = false;
         this.escapes++;
         p.lastMoveT = this.t;          // a fresh IDLE_DOG seconds before it can come back
-        this.events.push({ type: 'eagleWarnEnd', reason: outran ? 'outran' : 'tired' });
+        this.events.push({ type: 'eagleWarnEnd', reason: 'outran' });
       }
     } else if (this.dog !== null) {    // gave up: trots back off the top of the screen
       this.dog -= C.DOG_SPEED * 0.8 * dt;

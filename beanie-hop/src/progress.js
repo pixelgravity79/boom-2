@@ -4,7 +4,9 @@ export const CHARACTERS = [
   { id: 'beanie', name: 'Beanie', price: 0, blurb: 'The original. Never takes the hat off.' },
   { id: 'redtee', name: 'Red Tee', price: 50, blurb: 'Fresh out of bed, hair still has opinions.' },
   { id: 'pompom', name: 'Pom-Pom', price: 100, blurb: 'Puffer jacket, bobble hat, big grin.' },
+  { id: 'curls', name: 'Curls', price: null, secret: true, blurb: 'The secret character. Pulls faces at traffic.' },
 ];
+const SHOP = CHARACTERS.filter((c) => !c.secret);   // the ones corn can buy
 const IDS = new Set(CHARACTERS.map((c) => c.id));
 export const characterInfo = (id) => CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
 
@@ -34,7 +36,7 @@ export const ACHIEVEMENTS = [
   A('games10', 'Regular', 'Play 10 games', 10, (s) => s.games >= 10, (s) => [s.games, 10]),
   A('games50', 'Hooked', 'Play 50 games', 25, (s) => s.games >= 50, (s) => [s.games, 50]),
   A('shopper', 'New Look', 'Unlock a new character', 5, (s) => s.owned.length >= 2),
-  A('flock', 'Full Flock', 'Unlock every character', 30, (s) => s.owned.length >= CHARACTERS.length, (s) => [s.owned.length, CHARACTERS.length]),
+  A('flock', 'Full Flock', 'Unlock every shop character', 30, (s) => SHOP.every((c) => s.owned.includes(c.id)), (s) => [SHOP.filter((c) => s.owned.includes(c.id)).length, SHOP.length]),
 ];
 const ACH_IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
 
@@ -68,6 +70,7 @@ export function finishRun(save, run) {
 export function shopState(save, id) {
   const c = characterInfo(id);
   if (save.owned.includes(c.id)) return { state: save.selected === c.id ? 'selected' : 'owned', price: c.price };
+  if (c.secret) return { state: 'secret', have: Object.keys(save.achievements).length, need: ACHIEVEMENTS.length };
   if (save.corn >= c.price) return { state: 'buyable', price: c.price };
   return { state: 'short', price: c.price, short: c.price - save.corn };
 }
@@ -79,6 +82,15 @@ export function buy(save, id) {
   save.owned.push(id);
   save.selected = id;
   return true;
+}
+
+/** Secret characters: every achievement earned unlocks them. Returns the ids newly unlocked. */
+export function unlockSecrets(save) {
+  const got = [];
+  if (ACHIEVEMENTS.every((a) => save.achievements[a.id])) {
+    for (const c of CHARACTERS) if (c.secret && !save.owned.includes(c.id)) { save.owned.push(c.id); got.push(c.id); }
+  }
+  return got;
 }
 
 export function select(save, id) {

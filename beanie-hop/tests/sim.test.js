@@ -401,18 +401,18 @@ test('outrun the dog and it gives up', () => {
   assert(g.state === 'playing' && !g.eagleWarn && ends.length === 1 && ends[0].reason === 'outran', JSON.stringify(ends));
   assert(g.escapes === 1, 'escape not counted');
 });
-test('keep ahead of it for 12 s and it gets tired', () => {
+test('the dog gives up exactly when you are 7 rows past where the chase began', () => {
   const g = custom({}, 1, 90);
   startChase(g);
-  const t0 = g.t, ends = [];
-  let next = g.t;
-  while (g.state === 'playing' && g.eagleWarn && g.t - t0 < 14) {
-    if (g.t >= next) { g.input('f'); next += 0.285; }   // just under the dog's speed: it gains a little, never enough
-    g.step(C.DT);
+  const from = g.p.r, ends = [];
+  for (let k = 1; k <= C.DOG_ESCAPE_ROWS; k++) {
+    g.input('f');
+    stepFor(g, 0.3);
     ends.push(...g.drainEvents().filter((e) => e.type === 'eagleWarnEnd'));
+    assert(g.state === 'playing', 'caught at hop ' + k);
+    if (k < C.DOG_ESCAPE_ROWS) assert(g.eagleWarn && !ends.length, `gave up after only ${k} rows`);
   }
-  assert(g.state === 'playing' && ends.length === 1 && ends[0].reason === 'tired', g.state + ' ' + JSON.stringify(ends));
-  assert(Math.abs(g.t - t0 - C.DOG_TIRED) < 0.1, 'tired after ' + (g.t - t0).toFixed(2) + ' s');
+  assert(!g.eagleWarn && ends.length === 1 && g.p.r - from === C.DOG_ESCAPE_ROWS && g.escapes === 1, `rows ${g.p.r - from}, ends ${ends.length}`);
 });
 // Grok F1 / ChatGPT F11
 test('a landing 0.25 past a log end still holds (documented tolerance)', () => {
