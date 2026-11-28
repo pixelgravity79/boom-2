@@ -3,7 +3,7 @@
 export const CHARACTERS = [
   { id: 'beanie', name: 'Beanie', price: 0, blurb: 'The original. Never takes the hat off.' },
   { id: 'redtee', name: 'Red Tee', price: 50, blurb: 'Fresh out of bed, hair still has opinions.' },
-  { id: 'pompom', name: 'Pom-Pom', price: 100, blurb: 'Puffer jacket, bobble hat, big grin.' },
+  { id: 'pompom', name: 'Pom-Pom', price: 100, blurb: 'Bobble hat, big grin, bigger hops.' },
   { id: 'curls', name: 'Curls', price: null, secret: true, blurb: 'The secret character. Pulls faces at traffic.' },
 ];
 const SHOP = CHARACTERS.filter((c) => !c.secret);   // the ones corn can buy

@@ -40,16 +40,16 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 ## Playable now
 
 - **3D renderer:** Three.js r170, orthographic camera, shadows, edge-darkened playfield, instanced particles, adaptive quality. About 80 draw calls per frame.
-- **Chicken:** a big round 3D head with the man's face moulded onto the front and a knitted beanie wrapped over it, plus comb, beak, wattle, wings and legs. There are no box heads: the body, wings and tail are soft-cornered.
+- **Chicken:** a classic blocky white voxel chicken (a tall body block, side wings, a stepped tail, orange legs and feet, a block comb, beak and wattle). Its head is the person's: a round 3D head with their face moulded onto the front and their beanie or hair wrapped over it.
   - Animation: squash and stretch (a sub-stepped spring that is stable at any frame rate), hop lean, and it turns back to face the player.
   - Death animations: car (pancake, face up), train (launched), water (sinks), eagle (carried off).
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
-- **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
+- **Characters:** three characters bought with corn: Beanie, Red Tee (hair and a cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
-- **Character polish:** knitted dome with ribs running up to the crown, a rolled cuff, hair shells, round curls, a round pom-pom, feather textures, a fanned tail, layered wings, three-toed feet, sleeves, hems, a zip and a collar.
+- **Character polish:** knitted dome with ribs running up to the crown, a rolled cuff, hair shells, round curls and a round pom-pom.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.

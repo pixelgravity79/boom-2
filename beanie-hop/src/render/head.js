@@ -1,5 +1,5 @@
-// Round 3D heads. A smooth egg-shaped head wrapped in the character's hair / knit (on top) and feathers or
-// fur (below), with the face cut-out moulded onto its front: it follows the curve of the head plus the
+// Round 3D heads. A smooth egg-shaped head wrapped in the character's hair / knit (on top) and white feathers
+// or fur (below), with the face cut-out moulded onto its front: it follows the curve of the head plus the
 // photo's own depth (nose, brow, cheeks), and fades out softly where the head turns away.
 import * as THREE from 'three';
 import { decodeDepth, sampleDepth } from './relief.js';
@@ -15,16 +15,14 @@ export function frontZ(a, b, c, x, y) {
   return r2 < 1 ? c * Math.sqrt(1 - r2) : 0;
 }
 
-/** Equirectangular wrap: the cap (hair / knit / fur image) down to `capFrac`, feathers below. */
-function wrapTexture(capImg, capFrac, featherColor = '#f8f5ef') {
+/** Equirectangular wrap: the cap (hair / knit / fur image) down to `capFrac`, plain white feathers below. */
+function wrapTexture(capImg, capFrac, featherColor = '#fbf9f4') {
   if (typeof document === 'undefined') return null;   // unit tests (no canvas): plain material
   const W = 512, H = 256;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   g.fillStyle = featherColor; g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(150,138,118,0.28)'; g.lineWidth = 2;
-  for (let y = 0; y < H + 16; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < W + 16; x += 16) { g.beginPath(); g.arc(x, y, 8, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }
   if (capImg && capFrac > 0) {
     const edge = (capAngle(capFrac) / Math.PI) * H;
     g.save();

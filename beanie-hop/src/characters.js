@@ -21,21 +21,21 @@ export const LOOKS = {
   beanie: {
     files: { cutout: beanieCutout, top: beanieTop },
     portrait: beaniePortrait, meta: beanieMeta,
-    look: { body: 'feathers', cover: 'knit', cuffLine: 0.4, topper: 'comb' },
+    look: { cover: 'knit', cuffLine: 0.4, topper: 'comb' },
   },
   redtee: {
     files: { cutout: redteeCutout, top: redteeTop },
     portrait: redteePortrait, meta: redteeMeta,
-    look: { body: 'tee', bodyColor: 0xd8262e, cover: 'hair', topper: 'tuft', hairColor: 0x3b2f24 },
+    look: { cover: 'hair', topper: 'tuft', hairColor: 0x3b2f24 },
   },
   pompom: {
     files: { cutout: pompomCutout, top: pompomTop },
     portrait: pompomPortrait, meta: pompomMeta,
-    look: { body: 'puffer', bodyColor: 0x8b9099, cover: 'knit', cuffLine: 0.4, topper: 'pom', pomColors: [0xe8424b, 0xffffff] },
+    look: { cover: 'knit', cuffLine: 0.4, topper: 'pom', pomColors: [0xe8424b, 0xffffff] },
   },
   curls: {
     files: { cutout: curlsCutout, top: curlsTop },
     portrait: curlsPortrait, meta: curlsMeta,
-    look: { body: 'tee', bodyColor: 0x2152d9, cover: 'hair', curls: true, hairColor: 0x6a4128, hairColor2: 0x8e5a36, topper: 'comb' },
+    look: { cover: 'hair', curls: true, hairColor: 0x6a4128, hairColor2: 0x8e5a36, topper: 'comb' },
   },
 };
