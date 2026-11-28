@@ -20,7 +20,7 @@ Outputs (all used by src/render/chicken.js):
   portrait.webp    transparent cut-out for menus and the game-over card
   face_meta.json   where the chin / mouth sit in the front texture (for placing the beak)
 """
-import argparse, json, os
+import argparse, base64, json, os
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 from scipy import ndimage as ndi
@@ -40,7 +40,7 @@ def detect(im, models):
     res = lm.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=arr))
     if not res.face_landmarks:
         raise SystemExit('no face found')
-    pts = np.array([[p.x * W, p.y * H] for p in res.face_landmarks[0]])
+    pts = np.array([[p.x * W, p.y * H, p.z * W] for p in res.face_landmarks[0]])   # z: depth, same scale as x
     seg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
         base_options=mpp.BaseOptions(model_asset_path=os.path.join(models, 'selfie_multiclass.tflite')), output_confidence_masks=True))
     r2 = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=arr))
@@ -119,6 +119,36 @@ def hair(w, h, palette, seed):
     return np.clip(img, 0, 1)
 
 
+OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149,
+        150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+
+
+def depth_grid(P, Z, box, mask, gw=48, gh=58):
+    """How far each point of the head's front stands out, from the landmarks' depth (in head heights).
+    The face outline is flush with the head; nose, brow and cheeks come forward; hair and hats stay flat."""
+    from scipy.interpolate import griddata
+    bx0, by0, bx1, by1 = box
+    u = (P[:, 0] - bx0) / (bx1 - bx0)
+    v = (P[:, 1] - by0) / (by1 - by0)
+    d = (Z[OVAL].mean() - Z) / (by1 - by0)                 # toward the camera is positive
+    gu, gv = np.meshgrid(np.linspace(0, 1, gw), np.linspace(0, 1, gh))
+    D = griddata((u, v), d, (gu, gv), method='cubic')
+    D = np.clip(np.nan_to_num(D, nan=0.0), 0, None)
+    # taper to nothing over a few cells at the edge of the face, so it rises out of the head instead of a step
+    ramp = np.clip(ndi.distance_transform_edt(D > 0) / 5.0, 0, 1)
+    D = D * ramp * ramp * (3 - 2 * ramp)
+    mm = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).resize((gw, gh), Image.BILINEAR), np.float32) / 255
+    D = ndi.gaussian_filter(D, 0.7) * np.clip(mm * 1.3, 0, 1)
+    D[0, :] = D[-1, :] = D[:, 0] = D[:, -1] = 0           # edges meet the head flush
+    return D
+
+
+def encode_depth(D):
+    mx = float(D.max()) or 1.0
+    q = np.round(D / mx * 255).astype(np.uint8)
+    return {'w': int(D.shape[1]), 'h': int(D.shape[0]), 'max': round(mx, 4), 'data': base64.b64encode(q.tobytes()).decode()}
+
+
 def curly(w, h, palette, seed):
     """Curly hair: the hair base covered in small ringlets, dark inside, light on the rim."""
     img = hair(w, h, palette, seed)
@@ -156,13 +186,14 @@ def main():
     pts, lab = detect(im, o.models)
 
     # 1. level the eyes
-    eL, eR = pts[468], pts[473]
+    eL, eR = pts[468, :2], pts[473, :2]
     ang = np.degrees(np.arctan2(eR[1] - eL[1], eR[0] - eL[0]))
     cx, cy = (eL + eR) / 2
     rot = im.rotate(ang, resample=Image.BICUBIC, center=(cx, cy))
     labr = np.asarray(Image.fromarray(lab).rotate(ang, resample=Image.NEAREST, center=(cx, cy)))
     a = np.deg2rad(ang); c, s = np.cos(a), np.sin(a)
     P = np.stack([(pts[:, 0] - cx) * c + (pts[:, 1] - cy) * s + cx, -(pts[:, 0] - cx) * s + (pts[:, 1] - cy) * c + cy], -1)
+    Z = pts[:, 2]
     eye_d = np.linalg.norm(eR - eL)
 
     # 2. masks
@@ -273,10 +304,11 @@ def main():
         return [round((p[0] - box[0]) / (box[2] - box[0]), 4), round((p[1] - box[1]) / (box[3] - box[1]), 4)]
     meta = {'chin': uv(P[152]), 'mouth': uv((P[13] + P[14]) / 2), 'nose': uv(P[1]), 'eyeL': uv(P[468]),
             'eyeR': uv(P[473]), 'beanieEdgeLeft': fl, 'beanieEdgeRight': fr,
-            'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark]}
+            'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark],
+            'depth': encode_depth(depth_grid(P, Z, box, m))}
     with open(out('face_meta.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
-    print(json.dumps(meta))
+    print(json.dumps({k: v for k, v in meta.items() if k != 'depth'}), 'depth max', meta['depth']['max'])
     if o.debug:
         to_img(graded).crop(box).resize((FRONT_W, FRONT_H)).save(os.path.join(o.debug, o.prefix + 'graded_crop.png'))
 

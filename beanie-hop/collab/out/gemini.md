@@ -95,6 +95,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
+- **3D faces:** each face is sculpted from the face detector's per-point depth (`tools/make_face.py` writes a depth map into `*_face_meta.json`; `src/render/relief.js` raises the front of the head). Noses, brows and cheeks stand out and catch the light; the dog has a sculpted snout.
 - **Character polish:** 3D knit crown and cuff, hair shells and curls, feather textures, layered tail and wings, three-toed feet, sleeves, hems, zip, collar.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
@@ -145,7 +146,7 @@ Outputs (all used by src/render/chicken.js):
   portrait.webp    transparent cut-out for menus and the game-over card
   face_meta.json   where the chin / mouth sit in the front texture (for placing the beak)
 """
-import argparse, json, os
+import argparse, base64, json, os
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 from scipy import ndimage as ndi
@@ -165,7 +166,7 @@ def detect(im, models):
     res = lm.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=arr))
     if not res.face_landmarks:
         raise SystemExit('no face found')
-    pts = np.array([[p.x * W, p.y * H] for p in res.face_landmarks[0]])
+    pts = np.array([[p.x * W, p.y * H, p.z * W] for p in res.face_landmarks[0]])   # z: depth, same scale as x
     seg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
         base_options=mpp.BaseOptions(model_asset_path=os.path.join(models, 'selfie_multiclass.tflite')), output_confidence_masks=True))
     r2 = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=arr))
@@ -244,6 +245,36 @@ def hair(w, h, palette, seed):
     return np.clip(img, 0, 1)
 
 
+OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149,
+        150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+
+
+def depth_grid(P, Z, box, mask, gw=48, gh=58):
+    """How far each point of the head's front stands out, from the landmarks' depth (in head heights).
+    The face outline is flush with the head; nose, brow and cheeks come forward; hair and hats stay flat."""
+    from scipy.interpolate import griddata
+    bx0, by0, bx1, by1 = box
+    u = (P[:, 0] - bx0) / (bx1 - bx0)
+    v = (P[:, 1] - by0) / (by1 - by0)
+    d = (Z[OVAL].mean() - Z) / (by1 - by0)                 # toward the camera is positive
+    gu, gv = np.meshgrid(np.linspace(0, 1, gw), np.linspace(0, 1, gh))
+    D = griddata((u, v), d, (gu, gv), method='cubic')
+    D = np.clip(np.nan_to_num(D, nan=0.0), 0, None)
+    # taper to nothing over a few cells at the edge of the face, so it rises out of the head instead of a step
+    ramp = np.clip(ndi.distance_transform_edt(D > 0) / 5.0, 0, 1)
+    D = D * ramp * ramp * (3 - 2 * ramp)
+    mm = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).resize((gw, gh), Image.BILINEAR), np.float32) / 255
+    D = ndi.gaussian_filter(D, 0.7) * np.clip(mm * 1.3, 0, 1)
+    D[0, :] = D[-1, :] = D[:, 0] = D[:, -1] = 0           # edges meet the head flush
+    return D
+
+
+def encode_depth(D):
+    mx = float(D.max()) or 1.0
+    q = np.round(D / mx * 255).astype(np.uint8)
+    return {'w': int(D.shape[1]), 'h': int(D.shape[0]), 'max': round(mx, 4), 'data': base64.b64encode(q.tobytes()).decode()}
+
+
 def curly(w, h, palette, seed):
     """Curly hair: the hair base covered in small ringlets, dark inside, light on the rim."""
     img = hair(w, h, palette, seed)
@@ -281,13 +312,14 @@ def main():
     pts, lab = detect(im, o.models)
 
     # 1. level the eyes
-    eL, eR = pts[468], pts[473]
+    eL, eR = pts[468, :2], pts[473, :2]
     ang = np.degrees(np.arctan2(eR[1] - eL[1], eR[0] - eL[0]))
     cx, cy = (eL + eR) / 2
     rot = im.rotate(ang, resample=Image.BICUBIC, center=(cx, cy))
     labr = np.asarray(Image.fromarray(lab).rotate(ang, resample=Image.NEAREST, center=(cx, cy)))
     a = np.deg2rad(ang); c, s = np.cos(a), np.sin(a)
     P = np.stack([(pts[:, 0] - cx) * c + (pts[:, 1] - cy) * s + cx, -(pts[:, 0] - cx) * s + (pts[:, 1] - cy) * c + cy], -1)
+    Z = pts[:, 2]
     eye_d = np.linalg.norm(eR - eL)
 
     # 2. masks
@@ -398,10 +430,11 @@ def main():
         return [round((p[0] - box[0]) / (box[2] - box[0]), 4), round((p[1] - box[1]) / (box[3] - box[1]), 4)]
     meta = {'chin': uv(P[152]), 'mouth': uv((P[13] + P[14]) / 2), 'nose': uv(P[1]), 'eyeL': uv(P[468]),
             'eyeR': uv(P[473]), 'beanieEdgeLeft': fl, 'beanieEdgeRight': fr,
-            'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark]}
+            'palette': [[round(v, 3) for v in col] for col in pal], 'stripeDark': [round(v, 3) for v in stripe_dark],
+            'depth': encode_depth(depth_grid(P, Z, box, m))}
     with open(out('face_meta.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
-    print(json.dumps(meta))
+    print(json.dumps({k: v for k, v in meta.items() if k != 'depth'}), 'depth max', meta['depth']['max'])
     if o.debug:
         to_img(graded).crop(box).resize((FRONT_W, FRONT_H)).save(os.path.join(o.debug, o.prefix + 'graded_crop.png'))
 
@@ -708,9 +741,11 @@ import * as THREE from 'three';
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
+import { reliefGeometry, decodeDepth, sampleDepth } from './relief.js';
 
 const HEAD_W = 0.76, HEAD_H = 0.925, HEAD_D = 0.6;   // big bobble-head: the face is the star (texture aspect 512:624)
 const SCALE = 1.1;
+export const RELIEF = 0.42;   // how far faces stand out: this share of the measured depth (0 = flat photo)
 const BODY_W = 0.5, BODY_H = 0.4, BODY_D = 0.54;
 const LEG_H = 0.15;
 const YAW = { f: 0, b: Math.PI, l: -Math.PI / 2, r: Math.PI / 2 };
@@ -854,6 +889,16 @@ export class Chicken {
     headBox.castShadow = true;
     this.head.add(headBox);
     this.faceMat = faceMat;
+    // the face itself is sculpted: a relief from the photo's depth map sits on the front of the head
+    const depth = meta && meta.depth;
+    const relief = reliefGeometry(depth, HEAD_W, HEAD_H, RELIEF);
+    if (relief) {
+      this.face = new THREE.Mesh(relief, faceMat);
+      this.face.position.set(0, HEAD_H / 2, HEAD_D / 2 + 0.003);
+      this.head.add(this.face);
+    }
+    const D = depth && depth.data ? decodeDepth(depth) : null;
+    const standOut = (u, v) => (D ? sampleDepth(D, u, v) * HEAD_H * RELIEF : 0);
 
     // what covers the head in 3D: a knit crown + folded cuff, or a shell of hair standing proud of the head
     let top = HEAD_H;
@@ -919,7 +964,8 @@ export class Chicken {
     // beak (with a darker lower half and nostrils) + wattle under the chin, lined up with the face in the photo
     const chinX = ((meta && meta.chin ? meta.chin[0] : 0.55) - 0.5) * HEAD_W;
     const chinY = HEAD_H * (1 - (meta && meta.chin ? meta.chin[1] : 0.9));
-    const by = Math.max(0.005, chinY - 0.085), bz = HEAD_D / 2;
+    const by = Math.max(0.005, chinY - 0.085);
+    const bz = HEAD_D / 2 + (meta && meta.chin ? standOut(meta.chin[0], Math.min(0.97, meta.chin[1] + 0.02)) : 0);   // sits on the sculpted chin
     const beak = new VoxelBuilder();
     beak.box(0.15, 0.06, 0.14, chinX, by + 0.03, bz + 0.07, PAL.orange);
     beak.box(0.13, 0.035, 0.12, chinX, by, bz + 0.07, 0xd9861a);

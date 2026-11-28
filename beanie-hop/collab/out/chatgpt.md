@@ -94,6 +94,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
+- **3D faces:** each face is sculpted from the face detector's per-point depth (`tools/make_face.py` writes a depth map into `*_face_meta.json`; `src/render/relief.js` raises the front of the head). Noses, brows and cheeks stand out and catch the light; the dog has a sculpted snout.
 - **Character polish:** 3D knit crown and cuff, hair shells and curls, feather textures, layered tail and wings, three-toed feet, sleeves, hems, zip, collar.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
@@ -1291,9 +1292,11 @@ import * as THREE from 'three';
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
+import { reliefGeometry, decodeDepth, sampleDepth } from './relief.js';
 
 const HEAD_W = 0.76, HEAD_H = 0.925, HEAD_D = 0.6;   // big bobble-head: the face is the star (texture aspect 512:624)
 const SCALE = 1.1;
+export const RELIEF = 0.42;   // how far faces stand out: this share of the measured depth (0 = flat photo)
 const BODY_W = 0.5, BODY_H = 0.4, BODY_D = 0.54;
 const LEG_H = 0.15;
 const YAW = { f: 0, b: Math.PI, l: -Math.PI / 2, r: Math.PI / 2 };
@@ -1437,6 +1440,16 @@ export class Chicken {
     headBox.castShadow = true;
     this.head.add(headBox);
     this.faceMat = faceMat;
+    // the face itself is sculpted: a relief from the photo's depth map sits on the front of the head
+    const depth = meta && meta.depth;
+    const relief = reliefGeometry(depth, HEAD_W, HEAD_H, RELIEF);
+    if (relief) {
+      this.face = new THREE.Mesh(relief, faceMat);
+      this.face.position.set(0, HEAD_H / 2, HEAD_D / 2 + 0.003);
+      this.head.add(this.face);
+    }
+    const D = depth && depth.data ? decodeDepth(depth) : null;
+    const standOut = (u, v) => (D ? sampleDepth(D, u, v) * HEAD_H * RELIEF : 0);
 
     // what covers the head in 3D: a knit crown + folded cuff, or a shell of hair standing proud of the head
     let top = HEAD_H;
@@ -1502,7 +1515,8 @@ export class Chicken {
     // beak (with a darker lower half and nostrils) + wattle under the chin, lined up with the face in the photo
     const chinX = ((meta && meta.chin ? meta.chin[0] : 0.55) - 0.5) * HEAD_W;
     const chinY = HEAD_H * (1 - (meta && meta.chin ? meta.chin[1] : 0.9));
-    const by = Math.max(0.005, chinY - 0.085), bz = HEAD_D / 2;
+    const by = Math.max(0.005, chinY - 0.085);
+    const bz = HEAD_D / 2 + (meta && meta.chin ? standOut(meta.chin[0], Math.min(0.97, meta.chin[1] + 0.02)) : 0);   // sits on the sculpted chin
     const beak = new VoxelBuilder();
     beak.box(0.15, 0.06, 0.14, chinX, by + 0.03, bz + 0.07, PAL.orange);
     beak.box(0.13, 0.035, 0.12, chinX, by, bz + 0.07, 0xd9861a);

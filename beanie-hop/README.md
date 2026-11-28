@@ -6,6 +6,8 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
 
+**3D faces:** every face is sculpted from its photo's depth (nose, brow and cheeks stand out), not pasted on flat.
+
 **Characters and achievements:**
 - Four characters: **Beanie** (the original), **Red Tee** (50 corn), **Pom-Pom** (100 corn) and **Curls**, a secret character unlocked by earning every achievement.
 - 21 achievements, each paying a corn bonus.
@@ -37,6 +39,7 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/sim/` | game rules and level generator: pure JS, deterministic, runs in Node |
 | `src/render/` | Three.js voxel renderer: models, chicken, lanes, particles, camera |
 | `src/main.js`, `src/ui.js`, `src/input.js`, `src/audio.js`, `src/storage.js` | game loop, menus/HUD, controls, synthesized sound, saving |
+| `src/render/relief.js` | turns a face's depth map into the 3D surface on the front of its head |
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | face and beanie textures made from the photo |
 | `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |

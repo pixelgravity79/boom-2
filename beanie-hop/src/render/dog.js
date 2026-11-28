@@ -2,6 +2,7 @@
 // It replaces the eagle: fall behind and it chases you, catch it and it pounces.
 // Local frame: faces +z (it runs toward the camera, after the chicken), feet at y = 0.
 import * as THREE from 'three';
+import { reliefGeometry } from './relief.js';
 
 const LEG = 0.3;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
@@ -13,8 +14,8 @@ const box = (w, h, d, mat, x, y, z) => {
 };
 
 export class Dog {
-  /** tex: { face, fur } THREE.Textures */
-  constructor(tex) {
+  /** tex: { face, fur } THREE.Textures; meta: { depth } from tools/make_dog.py (optional) */
+  constructor(tex, meta) {
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
     const fur = lambert({ map: tex.fur });
     const furDark = lambert({ map: tex.fur, color: 0xb8b8b8 });
@@ -46,6 +47,12 @@ export class Dog {
     head.position.set(0, 0.31, 0.16);
     head.castShadow = true;
     this.head.add(head);
+    const snout = reliefGeometry(meta && meta.depth, 0.8, 0.62, 0.55);   // the snout and brow stand out
+    if (snout) {
+      const m = new THREE.Mesh(snout, faceMat);
+      m.position.set(0, 0.31, 0.16 + 0.25 + 0.003);
+      this.head.add(m);
+    }
     this.ears = [-1, 1].map((s) => {
       const piv = new THREE.Group();
       piv.position.set(s * 0.42, 0.56, 0.12);

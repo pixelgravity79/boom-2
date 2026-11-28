@@ -15,6 +15,7 @@ import { LOOKS } from './characters.js';
 import dogFace from '../assets/dog_head_front.webp';
 import dogFur from '../assets/dog_fur.webp';
 import dogPortrait from '../assets/dog_portrait.webp';
+import dogMeta from '../assets/dog_face_meta.json';
 
 const params = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 
@@ -52,7 +53,7 @@ async function start(hot = {}) {
   try {
     const loaded = await loadCharacters();
     chars = loaded.chars;
-    renderer = new Renderer(canvas, { character: chars[save.selected], dog: loaded.dog });
+    renderer = new Renderer(canvas, { character: chars[save.selected], dog: loaded.dog, dogMeta });
   } catch (err) {
     document.getElementById('loading').textContent = 'This browser could not start 3D graphics (WebGL).';
     throw err;

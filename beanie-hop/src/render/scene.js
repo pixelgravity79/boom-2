@@ -86,7 +86,7 @@ export class Renderer {
     this.scene.add(this.chicken.root);
 
     // the chaser (the sim still calls it the eagle): a dog that runs you down if you fall behind
-    this.dog = new Dog(assets.dog);
+    this.dog = new Dog(assets.dog, assets.dogMeta);
     this.scene.add(this.dog.root);
     this.dogState = { active: false, x: 0, z: 0 };
 

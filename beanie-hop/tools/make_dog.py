@@ -9,7 +9,7 @@ by hand-picked proportions of this photo (the head box below). Outputs:
   dog_fur.webp          dark fur for the head's sides/top/back and the body
   dog_portrait.webp     transparent head cut-out for the game-over card
 """
-import argparse, os
+import argparse, base64, json, os
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 
@@ -68,6 +68,18 @@ def main():
     pc.putalpha(pm)
     pc.thumbnail((320, 320), Image.LANCZOS)
     pc.save(os.path.join(o.out, 'dog_portrait.webp'), quality=90, method=6)
+    # a sculpted snout (and a little brow) so the dog's face is 3D too; same format as make_face.py's depth
+    gw, gh = 40, 31
+    gu, gv = np.meshgrid(np.linspace(0, 1, gw), np.linspace(0, 1, gh))
+    snout = np.exp(-(((gu - 0.45) / 0.19) ** 2 + ((gv - 0.66) / 0.16) ** 2))
+    brow = np.exp(-(((gu - 0.45) / 0.3) ** 2 + ((gv - 0.36) / 0.1) ** 2))
+    dome = np.clip(1 - ((gu - 0.45) / 0.55) ** 2 - ((gv - 0.55) / 0.55) ** 2, 0, 1)
+    D = 0.24 * snout + 0.05 * brow + 0.06 * dome
+    D[0, :] = D[-1, :] = D[:, 0] = D[:, -1] = 0
+    mx = float(D.max())
+    q = np.round(D / mx * 255).astype(np.uint8)
+    with open(os.path.join(o.out, 'dog_face_meta.json'), 'w') as fh:
+        json.dump({'depth': {'w': gw, 'h': gh, 'max': round(mx, 4), 'data': base64.b64encode(q.tobytes()).decode()}}, fh)
     print('fur colour', [round(float(v), 3) for v in fur_rgb])
 
 
