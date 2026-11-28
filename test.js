@@ -346,10 +346,15 @@ test('So Close works even with every flier unlocked (one short of a new best)', 
   assert.ok(tie.achievements.some((a) => a.id === 'soclose'));
   const fresh = P.defaultSave();
   P.applyRun(fresh, runOf({ score: 3 }));
-  assert.equal(P.applyRun(fresh, runOf({ score: 3 })).soClose, false, 'tiny bests do not count');
+  assert.equal(P.applyRun(fresh, runOf({ score: 3 })).soClose, true, 'small bests count too');
+  const zero = P.defaultSave(); P.applyRun(zero, runOf({ score: 1 }));
+  assert.equal(P.applyRun(zero, runOf({ score: 1 })).soClose, false, 'scores of 0-1 never count');
+  assert.equal(P.applyRun(zero, runOf({ score: 0 })).soClose, false);
   P.applyRun(fresh, runOf({ score: 20 }));
   assert.equal(P.applyRun(fresh, runOf({ score: 12 })).soClose, false, 'not close');
   assert.equal(P.applyRun(fresh, runOf({ score: 20 })).soClose, true, 'tied the best');
+  assert.equal(P.applyRun(fresh, runOf({ score: 19 })).soClose, true, 'missed the best by 1');
+  assert.equal(P.applyRun(fresh, runOf({ score: 18 })).soClose, false, 'missed by 2');
 });
 
 test('So Close counts in Daily Flights too: tying today\'s daily best', () => {
@@ -365,7 +370,13 @@ test('So Close counts in Daily Flights too: tying today\'s daily best', () => {
   assert.equal(P.applyRun(t, runOf({ score: 14, mode: 'daily', date: '2026-11-28' })).soClose, false, "yesterday's daily best doesn't count");
   assert.equal(P.applyRun(t, runOf({ score: 14, mode: 'classic' })).soClose, false, 'a classic flight is judged on the personal best');
   P.applyRun(t, runOf({ score: 3, mode: 'daily', date: '2026-11-29', flapTicks: [1] }));
-  assert.equal(P.applyRun(t, runOf({ score: 3, mode: 'daily', date: '2026-11-29' })).soClose, false, 'tiny daily bests do not count');
+  // the exact case reported: daily best 4, then a 3
+  const d = P.defaultSave();
+  P.applyRun(d, runOf({ score: 300, passed: 260 }));
+  P.applyRun(d, runOf({ score: 4, mode: 'daily', date: '2026-11-29', flapTicks: [1] }));
+  const r = P.applyRun(d, runOf({ score: 3, mode: 'daily', date: '2026-11-29' }));
+  assert.equal(r.soClose, true, 'daily best 4, scored 3');
+  assert.ok(r.achievements.some((a) => a.id === 'soclose'));
   // and a Daily Flight one short of an unlock still counts, as before
   const u = P.defaultSave();
   assert.equal(P.applyRun(u, runOf({ score: 49, mode: 'daily', date: '2026-11-28' })).soClose, true);

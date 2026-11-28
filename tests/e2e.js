@@ -172,9 +172,14 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await page.evaluate(() => document.getElementById('homeBtn').click());
       await page.click('#playBtn', { force: true });
       const before = await page.evaluate(() => FlappyLab.save().stats.bonks);
-      for (let i = 0; i < 12; i++) { await tapStage(page); await page.waitForTimeout(190); }
-      const live = await page.evaluate(() => FlappyLab.live());
-      ok(live.ceiling >= 1, 'bonks ' + live.ceiling);
+      // tap up to the sky; stop as soon as we bonk (more taps after a crash would start a new flight)
+      let live = null;
+      for (let i = 0; i < 24; i++) {
+        await tapStage(page); await page.waitForTimeout(100);
+        live = await page.evaluate(() => Object.assign(FlappyLab.live(), { m: FlappyLab.mode() }));
+        if (live.m !== 'play' || live.ceiling >= 2) break;
+      }
+      ok(live.ceiling >= 1, 'bonks ' + live.ceiling + ' (mode ' + live.m + ')');
       ok(live.y >= FlappyLab_cfg_ceiling(), 'never above the ceiling');
       await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
       const after = await page.evaluate(() => FlappyLab.save().stats.bonks);
@@ -209,6 +214,28 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
     await ctx.close();
   }
+  console.log('\nSo Close in a Daily Flight');
+  {
+    const seedSave = () => { if (sessionStorage.getItem('x')) return; sessionStorage.setItem('x', 1); const d = new Date(), p = (n) => String(n).padStart(2, '0'); const today = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      localStorage.setItem('flappy-fellas-save-v2', JSON.stringify({ best: 300, unlocked: ['razz', 'critic', 'roadtrip', 'chill', 'legend'], seen: ['razz', 'critic', 'roadtrip', 'chill', 'legend'], stats: { runs: 50 }, daily: { date: today, best: 4, ghost: [0, 20, 40], attempts: 1, character: 'razz' } })); };
+    const { ctx, page, errors } = await openGame(browser, url, devices['iPhone 13'], seedSave);
+    await check('daily best 4, crash on 3 (or tie on 4) -> So Close badge', async () => {
+      ok(!(await page.evaluate(() => FlappyLab.save().achievements.soclose)), 'not earned yet');
+      await page.click('#dailyBtn', { force: true });
+      await tapStage(page);
+      await page.evaluate(() => FlappyLab.autopilot(true));
+      await page.waitForFunction(() => FlappyLab.live().score >= 3, null, { timeout: 30000, polling: 16 });
+      await page.evaluate(() => FlappyLab.autopilot(false));
+      await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
+      const score = +(await page.textContent('#overScore'));
+      ok(score === 3 || score === 4, 'ended on ' + score);
+      ok(await page.evaluate(() => !!FlappyLab.save().achievements.soclose), 'badge granted');
+      ok((await page.textContent('#overBadges')).includes('So Close'), 'listed on the game-over panel');
+    });
+    await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
+    await ctx.close();
+  }
+
   console.log('\nMarshmallow shop');
   {
     const { ctx, page, errors } = await openGame(browser, url, devices['Pixel 7'], () => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', 1); localStorage.setItem('flappy-fellas-save-v2', JSON.stringify({ best: 12, stats: { runs: 9, mallows: 41 } })); } });
