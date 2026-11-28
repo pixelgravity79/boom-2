@@ -96,7 +96,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 ## Playable now
 
 - **3D renderer:** Three.js r170, orthographic camera, shadows, edge-darkened playfield, instanced particles, adaptive quality. About 80 draw calls per frame.
-- **Chicken:** big beanie bobble-head with the man's face on the front, plus comb, beak, wattle, wings and legs.
+- **Chicken:** a big round 3D head with the man's face moulded onto the front and a knitted beanie wrapped over it, plus comb, beak, wattle, wings and legs. There are no box heads: the body, wings and tail are soft-cornered.
   - Animation: squash and stretch (a sub-stepped spring that is stable at any frame rate), hop lean, and it turns back to face the player.
   - Death animations: car (pancake, face up), train (launched), water (sinks), eagle (carried off).
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
@@ -104,14 +104,15 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
-- **3D faces:** each face is sculpted from the face detector's per-point depth (`tools/make_face.py` writes a depth map into `*_face_meta.json`; `src/render/relief.js` raises the front of the head). Noses, brows and cheeks stand out and catch the light; the dog has a sculpted snout.
-- **Character polish:** 3D knit crown and cuff, hair shells and curls, feather textures, layered tail and wings, three-toed feet, sleeves, hems, zip, collar.
+- **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
+- **Character polish:** knitted dome with ribs running up to the crown, a rolled cuff, hair shells, round curls, a round pom-pom, feather textures, a fanned tail, layered wings, three-toed feet, sleeves, hems, a zip and a collar.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
-- **Build:** a single-file build, `dist/index.html`, of about 1.05 MB.
+- **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.
 - **Tests:**
-  - `tests/progress.test.js`: 15 shop, achievement and save tests.
-  - `tests/e2e.cjs`: 52 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
+  - `tests/progress.test.js`: 18 shop, achievement and save tests.
+  - `tests/render.test.js`: 7 tests, including that every face sits on its round head and that hats and hair leave the face open.
+  - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
 ## Key design decision to challenge

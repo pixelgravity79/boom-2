@@ -281,6 +281,13 @@ def main():
     above = above * (1 - m)
     front_final = pending_front * (1 - above[..., None]) + cover * above[..., None]
     to_img(front_final).save(out('head_front.webp'), quality=90, method=6)
+    # cut-out for round heads: the face (and the photo's own hat/hair) with a soft oval edge; the round
+    # head's own hair / knit / feathers show around it
+    yy, xx = np.mgrid[0:FRONT_H, 0:FRONT_W]
+    r = np.hypot((xx + 0.5) / FRONT_W * 2 - 1, (yy + 0.5) / FRONT_H * 2 - 1)
+    oval = np.clip((0.97 - r) / 0.14, 0, 1)
+    a_cut = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32) / 255
+    to_img(front_final, a_cut * oval).save(out('head_cutout.webp'), quality=90, method=6)
     back_line = 0.42 if o.style == 'knit' else 0.5
     to_img(side(fl, back_line, 11)[:, ::-1]).save(out('head_side_l.webp'), quality=88)
     to_img(side(fr, back_line, 13)).save(out('head_side_r.webp'), quality=88)

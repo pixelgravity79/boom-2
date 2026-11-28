@@ -1,67 +1,82 @@
-// The chaser: a shaggy voxel dog with the real dog's face on the front of its head.
+// The chaser: a round, shaggy dog with the real dog's face moulded onto the front of its head.
 // It replaces the eagle: fall behind and it chases you, catch it and it pounces.
 // Local frame: faces +z (it runs toward the camera, after the chicken), feet at y = 0.
 import * as THREE from 'three';
-import { reliefGeometry } from './relief.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundHead } from './head.js';
 
 const LEG = 0.3;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
-const box = (w, h, d, mat, x, y, z) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+const soft = (w, h, d, r, mat, x, y, z) => {   // soft-cornered box, bottom-centre at (x, y, z)
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2) - 1e-4), mat);
   m.position.set(x, y + h / 2, z);
   m.castShadow = true;
   return m;
 };
+const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  return m;
+};
 
 export class Dog {
-  /** tex: { face, fur } THREE.Textures; meta: { depth } from tools/make_dog.py (optional) */
+  /** tex: { cutout, fur } THREE.Textures; meta: { depth } from tools/make_dog.py (optional) */
   constructor(tex, meta) {
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
-    const fur = lambert({ map: tex.fur });
-    const furDark = lambert({ map: tex.fur, color: 0xb8b8b8 });
+    const furTex = tex.fur.clone();
+    furTex.wrapS = furTex.wrapT = THREE.RepeatWrapping;
+    furTex.repeat.set(2, 2);
+    furTex.needsUpdate = true;
+    const fur = lambert({ map: furTex });
+    const furDark = lambert({ map: furTex, color: 0xb8b8b8 });
     const white = lambert({ color: 0xf1eee8 });
     const collar = lambert({ color: 0x1fa3d6 });
     this.root = new THREE.Group();
     this.body = new THREE.Group();          // bobs while running
     this.root.add(this.body);
-    this.body.add(box(0.62, 0.48, 0.95, fur, 0, LEG - 0.02, 0));
-    this.body.add(box(0.3, 0.24, 0.06, white, 0, LEG + 0.02, 0.47));          // white chest patch
+    this.body.add(soft(0.62, 0.5, 0.95, 0.22, fur, 0, LEG - 0.03, 0));
+    this.body.add(ball(0.17, white, 0, LEG + 0.2, 0.44, 1, 0.9, 0.4));           // white chest patch
     this.legs = [];
     for (const [x, z, phase] of [[-0.2, 0.33, 0], [0.2, 0.33, Math.PI], [-0.2, -0.33, Math.PI], [0.2, -0.33, 0]]) {
       const piv = new THREE.Group();
       piv.position.set(x, LEG, z);
-      piv.add(box(0.17, LEG, 0.17, furDark, 0, -LEG, 0));
+      piv.add(soft(0.16, LEG, 0.16, 0.07, furDark, 0, -LEG, 0));
+      piv.add(ball(0.09, furDark, 0, -LEG + 0.04, 0.03, 1, 0.6, 1.2));           // paw
       this.body.add(piv);
       this.legs.push({ piv, phase });
     }
     this.tail = new THREE.Group();
     this.tail.position.set(0, LEG + 0.4, -0.46);
-    const t = box(0.11, 0.11, 0.34, fur, 0, 0, -0.15);
+    const t = soft(0.11, 0.11, 0.34, 0.05, fur, 0, 0, -0.15);
     t.rotation.x = 0.7;
     this.tail.add(t);
     this.body.add(this.tail);
+
+    // head: round, the face moulded onto its front, fur all the way round
+    const A = 0.4, B = 0.32, C = 0.3;
+    const H = roundHead({ a: A, b: B, c: C, cutout: tex.cutout, depth: meta && meta.depth, relief: 0.5, capImg: tex.fur.image, capFrac: 1, emissive: 0.16 });
     this.head = new THREE.Group();
     this.head.position.set(0, LEG + 0.34, 0.42);
-    const faceMat = lambert({ map: tex.face, emissive: 0xffffff, emissiveMap: tex.face, emissiveIntensity: 0.16 });
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.62, 0.5), [fur, fur, fur, fur, faceMat, fur]);
-    head.position.set(0, 0.31, 0.16);
-    head.castShadow = true;
-    this.head.add(head);
-    const snout = reliefGeometry(meta && meta.depth, 0.8, 0.62, 0.55);   // the snout and brow stand out
-    if (snout) {
-      const m = new THREE.Mesh(snout, faceMat);
-      m.position.set(0, 0.31, 0.16 + 0.25 + 0.003);
-      this.head.add(m);
-    }
+    H.group.position.set(0, B, 0.1);
+    this.head.add(H.group);
+    this.faceMat = H.faceMat;
     this.ears = [-1, 1].map((s) => {
       const piv = new THREE.Group();
-      piv.position.set(s * 0.42, 0.56, 0.12);
-      piv.add(box(0.12, 0.4, 0.28, furDark, 0, -0.4, 0));
+      piv.position.set(s * 0.36, 0.5, 0.06);
+      const ear = ball(0.13, furDark, 0, -0.17, 0, 0.45, 1.5, 0.9);
+      ear.castShadow = true;
+      piv.add(ear);
       this.head.add(piv);
       return { piv, s };
     });
-    this.head.add(box(0.66, 0.08, 0.46, collar, 0, -0.06, 0.06));
-    this.tongue = box(0.12, 0.03, 0.12, lambert({ color: 0xf2778f }), 0.02, 0.03, 0.43);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 8, 28), collar);
+    band.rotation.x = Math.PI / 2;
+    band.scale.set(1.15, 1, 1);
+    band.position.set(0, 0.0, 0.06);
+    this.head.add(band);
+    const mouth = H.surface(0.5, 0.86);
+    this.tongue = ball(0.06, lambert({ color: 0xf2778f }), mouth.x + 0.02, mouth.y + B - 0.04, mouth.z + 0.1, 1, 0.45, 1.3);
     this.tongue.visible = false;
     this.head.add(this.tongue);
     this.body.add(this.head);

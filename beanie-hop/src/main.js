@@ -12,10 +12,10 @@ import { UI } from './ui.js';
 import * as store from './storage.js';
 import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize, unlockSecrets } from './progress.js';
 import { LOOKS } from './characters.js';
-import dogFace from '../assets/dog_head_front.webp';
 import dogFur from '../assets/dog_fur.webp';
 import dogPortrait from '../assets/dog_portrait.webp';
 import dogMeta from '../assets/dog_face_meta.json';
+import dogCutout from '../assets/dog_cutout.webp';
 
 const params = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 
@@ -28,7 +28,7 @@ async function loadCharacters() {
     await Promise.all(Object.entries(L.files).map(async ([k, url]) => { tex[k] = await load(url); }));
     chars[c.id] = { id: c.id, tex, meta: L.meta, look: L.look, portrait: L.portrait };
   }
-  const dog = { face: await load(dogFace), fur: await load(dogFur) };
+  const dog = { cutout: await load(dogCutout), fur: await load(dogFur) };
   return { chars, dog };
 }
 

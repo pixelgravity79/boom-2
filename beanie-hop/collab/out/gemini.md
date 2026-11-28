@@ -16,7 +16,7 @@ Reply only in the format below; a script reads your reply and passes it to Claud
 - Rank by impact on how the game plays and looks on a phone.
 
 ## What we need from you this round
-1. Face integration (no images this round, for privacy; work from the code): src/render/chicken.js puts the face texture on the front of a 0.64 x 0.78 x 0.56 head box, with a knit beanie on the top and sides, a comb, a beak and a wattle under the chin, and emissiveIntensity 0.32. Will this read as part of the chicken's head rather than a picture stuck on it? Give specific changes (proportions, positions, shading, materials).
+1. Face integration (no images this round, for privacy; work from the code): src/render/head.js builds a round, egg-shaped head (semi-axes 0.38 x 0.46 x 0.34) and moulds the face cut-out onto its front, lifted by the photo's depth map. chicken.js wraps a knitted dome and rolled cuff (or a hair shell, or curls) over it, open at the front, and adds a comb, a cone beak and a wattle on the chin. Will this read as one chicken's head rather than a picture stuck on a ball? Give specific changes (proportions, positions, shading, materials).
 2. tools/make_face.py: review the colour grade, mask feathering, contact shadow and crop maths. The face will be about 40 CSS pixels wide on a phone. What would keep the man recognisable at that size?
 3. Palette and models (models.js, lanes.js): does the world look cohesive and readable at a glance (cars vs logs vs trains vs safe grass)? Name the exact PAL colours or model sizes you would change.
 4. Animation: the hop, squash-and-stretch, wing flap, idle and death poses in chicken.js. What would make them feel better?
@@ -87,7 +87,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 ## Playable now
 
 - **3D renderer:** Three.js r170, orthographic camera, shadows, edge-darkened playfield, instanced particles, adaptive quality. About 80 draw calls per frame.
-- **Chicken:** big beanie bobble-head with the man's face on the front, plus comb, beak, wattle, wings and legs.
+- **Chicken:** a big round 3D head with the man's face moulded onto the front and a knitted beanie wrapped over it, plus comb, beak, wattle, wings and legs. There are no box heads: the body, wings and tail are soft-cornered.
   - Animation: squash and stretch (a sub-stepped spring that is stable at any frame rate), hop lean, and it turns back to face the player.
   - Death animations: car (pancake, face up), train (launched), water (sinks), eagle (carried off).
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered.
@@ -95,14 +95,15 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
 - **Characters:** three characters bought with corn: Beanie, Red Tee (hair, red tee) and Pom-Pom (teal pom-pom beanie, puffer jacket). See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
-- **3D faces:** each face is sculpted from the face detector's per-point depth (`tools/make_face.py` writes a depth map into `*_face_meta.json`; `src/render/relief.js` raises the front of the head). Noses, brows and cheeks stand out and catch the light; the dog has a sculpted snout.
-- **Character polish:** 3D knit crown and cuff, hair shells and curls, feather textures, layered tail and wings, three-toed feet, sleeves, hems, zip, collar.
+- **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
+- **Character polish:** knitted dome with ribs running up to the crown, a rolled cuff, hair shells, round curls, a round pom-pom, feather textures, a fanned tail, layered wings, three-toed feet, sleeves, hems, a zip and a collar.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
-- **Build:** a single-file build, `dist/index.html`, of about 1.05 MB.
+- **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.
 - **Tests:**
-  - `tests/progress.test.js`: 15 shop, achievement and save tests.
-  - `tests/e2e.cjs`: 52 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
+  - `tests/progress.test.js`: 18 shop, achievement and save tests.
+  - `tests/render.test.js`: 7 tests, including that every face sits on its round head and that hats and hair leave the face open.
+  - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
 ## Key design decision to challenge
@@ -407,6 +408,13 @@ def main():
     above = above * (1 - m)
     front_final = pending_front * (1 - above[..., None]) + cover * above[..., None]
     to_img(front_final).save(out('head_front.webp'), quality=90, method=6)
+    # cut-out for round heads: the face (and the photo's own hat/hair) with a soft oval edge; the round
+    # head's own hair / knit / feathers show around it
+    yy, xx = np.mgrid[0:FRONT_H, 0:FRONT_W]
+    r = np.hypot((xx + 0.5) / FRONT_W * 2 - 1, (yy + 0.5) / FRONT_H * 2 - 1)
+    oval = np.clip((0.97 - r) / 0.14, 0, 1)
+    a_cut = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32) / 255
+    to_img(front_final, a_cut * oval).save(out('head_cutout.webp'), quality=90, method=6)
     back_line = 0.42 if o.style == 'knit' else 0.5
     to_img(side(fl, back_line, 11)[:, ::-1]).save(out('head_side_l.webp'), quality=88)
     to_img(side(fr, back_line, 13)).save(out('head_side_r.webp'), quality=88)
@@ -732,20 +740,22 @@ export const carriageGeo = (v) => cached('carriage' + v, () => {
 
 #### `src/render/chicken.js`
 ```js
-// The hero: a voxel chicken whose head is a real person's face from a photo.
-// The face is the front of the head cube (generated by tools/make_face.py), their beanie or hair wraps the
-// top and sides, and the comb, beak and wattle are real geometry attached to that head.
-// Each character (src/characters.js) picks the textures, a body (feathers, a tee, a puffer jacket), what
-// covers the head in 3D (a knit cuff and crown, a shell of hair, curls) and a topper (comb, cowlick, pom-pom).
+// The hero: a chicken whose head is a real person's head from a photo, rounded and sculpted in 3D.
+// The face is moulded onto the front of a round head (src/render/head.js): it follows the head's curve and
+// the photo's own depth. Their beanie or hair wraps the head as real 3D shapes, and the comb, beak and
+// wattle sit on top. Each character (src/characters.js) picks the textures, a body (feathers, a tee, a
+// puffer jacket), what covers the head (knit, hair, curls) and a topper (comb, cowlick, pom-pom).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PAL } from './models.js';
 import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
-import { reliefGeometry, decodeDepth, sampleDepth } from './relief.js';
+import { roundHead, capShell, cuffBand, capAngle } from './head.js';
 
-const HEAD_W = 0.76, HEAD_H = 0.925, HEAD_D = 0.6;   // big bobble-head: the face is the star (texture aspect 512:624)
+const HEAD_A = 0.38, HEAD_B = 0.46, HEAD_C = 0.34;   // round head: half width, half height, half depth
 const SCALE = 1.1;
-export const RELIEF = 0.42;   // how far faces stand out: this share of the measured depth (0 = flat photo)
+export const RELIEF = 0.3;   // how far faces stand out from the round head: share of the measured depth
 const BODY_W = 0.5, BODY_H = 0.4, BODY_D = 0.54;
 const LEG_H = 0.15;
 const YAW = { f: 0, b: Math.PI, l: -Math.PI / 2, r: Math.PI / 2 };
@@ -757,6 +767,31 @@ const boxMesh = (w, h, d, mat, x, y, z) => {
   m.castShadow = true;
   return m;
 };
+const roundMesh = (w, h, d, r, mat, x, y, z) => {   // soft-cornered box, bottom-centre at (x, y, z)
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2) - 1e-4), mat);
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = true;
+  return m;
+};
+const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  return m;
+};
+/** Many small spheres in two colours merged into one mesh (curls, pom-poms). */
+function blobs(list, colors) {
+  const parts = list.map(([x, y, z, r], i) => {
+    const g = new THREE.IcosahedronGeometry(r, 1);
+    g.translate(x, y, z);
+    const col = new THREE.Color(colors[i % 3 ? 0 : 1]);
+    const arr = new Float32Array(g.attributes.position.count * 3);
+    for (let k = 0; k < arr.length; k += 3) { arr[k] = col.r; arr[k + 1] = col.g; arr[k + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return g;
+  });
+  return mergeGeometries(parts);
+}
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 function canvasTex(size, draw, repeat = 1) {
@@ -796,11 +831,35 @@ function featherTexture() {   // white with soft scalloped feather rows
   return featherTex;
 }
 
+/** The hat / hair pattern for the round head. A knit's photo strip also has the old cuff bands on its top
+ *  and bottom, so only its speckled middle is used, with ribs that run from the cuff up to the crown. */
+function capSource(img, knit) {
+  const S = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  if (knit) {
+    g.drawImage(img, 0, img.height * 0.32, img.width, img.height * 0.36, 0, 0, S, S);
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    for (let x = 0; x < S; x += 8) g.fillRect(x, 0, 2, S);
+    g.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let x = 4; x < S; x += 8) g.fillRect(x, 0, 2, S);
+  } else g.drawImage(img, 0, 0, S, S);
+  return cv;
+}
+const repeatTex = (cv, rx, ry) => {
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.anisotropy = 4;
+  return t;
+};
+
 const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 
 export class Chicken {
   /**
-   * char: { id, tex: { front, sideL, sideR, back, top } (THREE.Textures), meta (face_meta.json),
+   * char: { id, tex: { cutout, top, ... } (THREE.Textures), meta (face_meta.json),
    *         look: { body: 'feathers' | 'tee' | 'puffer', bodyColor, cover: 'knit' | 'hair', cuffLine,
    *                 topper: 'comb' | 'tuft' | 'pom', hairColor, hairColor2, curls, pomColors } }
    */
@@ -827,9 +886,9 @@ export class Chicken {
     for (const s of [-1, 1]) {
       const leg = new THREE.Group();
       leg.position.set(s * 0.12, LEG_H, 0.02);
-      leg.add(boxMesh(0.06, LEG_H, 0.06, orange, 0, -LEG_H, 0));
+      leg.add(roundMesh(0.06, LEG_H, 0.06, 0.02, orange, 0, -LEG_H, 0));
       const foot = new VoxelBuilder();
-      for (const dx of [-0.045, 0, 0.045]) foot.box(0.04, 0.035, 0.13, dx * (dx ? 1.25 : 1), 0, 0.06 + (dx ? -0.01 : 0), PAL.orange, NO_BOTTOM);
+      for (const dx of [-0.05, 0, 0.05]) foot.box(0.04, 0.035, 0.13, dx, 0, 0.06 + (dx ? -0.01 : 0), PAL.orange, NO_BOTTOM);
       foot.box(0.035, 0.03, 0.07, 0, 0, -0.04, shade(PAL.orange, 0.85), NO_BOTTOM);
       const fm = new THREE.Mesh(foot.build(), vc);
       fm.position.y = -LEG_H;
@@ -837,148 +896,123 @@ export class Chicken {
       this.pose.add(leg);
       this.legs.push(leg);
     }
-    // body
-    this.body = boxMesh(BODY_W, BODY_H, BODY_D, bodyMat, 0, LEG_H, -0.04);
+    // body: soft-cornered, no hard edges
+    this.body = roundMesh(BODY_W, BODY_H, BODY_D, 0.12, bodyMat, 0, LEG_H, -0.04);
     this.pose.add(this.body);
-    const trim = new VoxelBuilder();   // hems, collars, zips: one mesh
     const front = -0.04 + BODY_D / 2;
     if (look.body === 'tee') {
       const c = look.bodyColor || 0xd8262e;
-      trim.box(BODY_W + 0.012, 0.055, BODY_D + 0.012, 0, LEG_H, -0.04, shade(c, 0.78));                  // hem
-      trim.box(0.3, 0.045, 0.1, 0, LEG_H + BODY_H - 0.035, front - 0.04, shade(c, 0.7));              // neckline
+      this.pose.add(roundMesh(BODY_W + 0.014, 0.06, BODY_D + 0.014, 0.03, lambert({ color: shade(c, 0.78) }), 0, LEG_H, -0.04));   // hem
     } else if (look.body === 'puffer') {
-      trim.box(0.026, BODY_H - 0.07, 0.012, 0, LEG_H + 0.03, front + 0.006, 0x2b2d33);              // zip
-      trim.box(0.05, 0.05, 0.014, 0, LEG_H + BODY_H - 0.13, front + 0.008, 0xb8bec6);              // zip pull
-      trim.box(0.48, 0.1, 0.5, 0, LEG_H + BODY_H - 0.05, -0.02, shade(look.bodyColor || 0x8b9099, 0.72)); // stand collar
+      this.pose.add(boxMesh(0.026, BODY_H - 0.1, 0.012, lambert({ color: 0x2b2d33 }), 0, LEG_H + 0.05, front + 0.004));         // zip
+      this.pose.add(ball(0.03, lambert({ color: 0xb8bec6 }), 0, LEG_H + BODY_H - 0.11, front + 0.012, 1, 1, 0.5));            // zip pull
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 10, 24), lambert({ map: pufferTexture(shade(look.bodyColor || 0x8b9099, 0.8)) }));
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, LEG_H + BODY_H - 0.02, -0.02);
+      this.pose.add(collar);                                                                                                  // stand collar
     } else {
-      trim.box(0.47, 0.08, 0.47, 0, LEG_H + BODY_H - 0.07, -0.01, 0xf2eee6);                        // neck ruff
-      trim.box(0.3, 0.16, 0.03, 0, LEG_H + 0.1, front + 0.012, 0xfbf9f4);                           // fluffy chest
+      this.pose.add(ball(0.26, feathers, 0, LEG_H + BODY_H - 0.04, -0.02, 1, 0.35, 1));        // neck ruff
+      this.pose.add(ball(0.17, lambert({ color: 0xfbf9f4 }), 0, LEG_H + 0.2, front - 0.02, 1, 0.9, 0.45)); // fluffy chest
     }
-    if (!trim.empty) this.pose.add(new THREE.Mesh(trim.build(), vc));
-    // tail: three fanned feathers
+    // tail: three fanned, rounded feathers
     const tail = new THREE.Group();
     tail.position.set(0, LEG_H + 0.26, -0.3);
     for (const [rz, h] of [[-0.38, 0.22], [0, 0.27], [0.38, 0.22]]) {
-      const f = boxMesh(0.09, h, 0.06, feathers, Math.sin(rz) * 0.05, 0, 0);
+      const f = roundMesh(0.09, h, 0.06, 0.03, feathers, Math.sin(rz) * 0.05, 0, 0);
       f.rotation.set(-0.5, 0, rz);
       tail.add(f);
     }
     this.pose.add(tail);
-    // wings: a main wing with a layer of longer flight feathers; tees add a sleeve on top
+    // wings: a rounded main wing with a layer of longer flight feathers; tees add a sleeve on top
     this.wings = [];
     for (const s of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(s * (BODY_W / 2), LEG_H + BODY_H - 0.06, -0.06);
-      const w = boxMesh(0.07, 0.24, 0.3, wingMat, s * 0.035, -0.24, 0.02);
-      pivot.add(w);
-      if (look.body !== 'puffer') pivot.add(boxMesh(0.06, 0.12, 0.2, lambert({ map: featherTexture(), color: 0xe6e1d6 }), s * 0.04, -0.3, -0.1));
-      if (look.body === 'tee') pivot.add(boxMesh(0.085, 0.1, 0.32, lambert({ color: look.bodyColor || 0xd8262e }), s * 0.035, -0.09, 0.02));
+      pivot.add(roundMesh(0.07, 0.24, 0.3, 0.035, wingMat, s * 0.035, -0.24, 0.02));
+      if (look.body !== 'puffer') pivot.add(roundMesh(0.06, 0.12, 0.2, 0.03, lambert({ map: featherTexture(), color: 0xe6e1d6 }), s * 0.04, -0.3, -0.1));
+      if (look.body === 'tee') pivot.add(roundMesh(0.085, 0.1, 0.32, 0.04, lambert({ color: look.bodyColor || 0xd8262e }), s * 0.035, -0.09, 0.02));
       this.pose.add(pivot);
       this.wings.push({ pivot, s });
     }
 
-    // head: the face lives on the +z face of this box
-    this.head = new THREE.Group();
-    this.head.position.set(0, LEG_H + BODY_H - 0.05, 0.02);
+    // head: round, with the face moulded onto its front
     for (const t of Object.values(tex)) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
-    const faceMat = lambert({ map: tex.front, emissive: 0xffffff, emissiveMap: tex.front, emissiveIntensity: 0.14 });
-    const knit = (map) => lambert({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.08 });
-    const headMats = [knit(tex.sideR), knit(tex.sideL), knit(tex.top), feathers, faceMat, knit(tex.back)];
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(HEAD_W, HEAD_H, HEAD_D), headMats);
-    headBox.position.y = HEAD_H / 2;
-    headBox.castShadow = true;
-    this.head.add(headBox);
-    this.faceMat = faceMat;
-    // the face itself is sculpted: a relief from the photo's depth map sits on the front of the head
-    const depth = meta && meta.depth;
-    const relief = reliefGeometry(depth, HEAD_W, HEAD_H, RELIEF);
-    if (relief) {
-      this.face = new THREE.Mesh(relief, faceMat);
-      this.face.position.set(0, HEAD_H / 2, HEAD_D / 2 + 0.003);
-      this.head.add(this.face);
+    const capFrac = look.cover === 'knit' ? (look.cuffLine || 0.4) + 0.06 : look.curls ? 0.5 : look.cover === 'hair' ? 0.5 : 0;
+    const A = HEAD_A, B = HEAD_B, Cc = HEAD_C;
+    const knit = look.cover === 'knit';
+    const capCv = tex.top && tex.top.image ? capSource(tex.top.image, knit) : null;
+    const H = roundHead({ a: A, b: B, c: Cc, cutout: tex.cutout, depth: meta && meta.depth, relief: RELIEF, capImg: capCv, capFrac, emissive: 0.24 });
+    this.head = new THREE.Group();
+    this.head.position.set(0, LEG_H + BODY_H - 0.06, 0.03);
+    H.group.position.y = B;
+    this.head.add(H.group);
+    this.faceMat = H.faceMat;
+    this.face = H.face;
+    let top = 2 * B;
+    if (knit && capCv) {   // a knitted dome hugging the head, with a rolled, ribbed cuff
+      const dome = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 5, 2) }), { grow: 0.025, gap: 1.6 });
+      const cuff = cuffBand(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 7, 0.5), color: 0xd8d8d8 }), { height: 0.12, out: 0.045, gap: 1.5 });
+      dome.position.y = B;
+      cuff.position.y += B;
+      this.head.add(dome, cuff);
+      top = 2 * B + 0.025;
+    } else if (look.cover === 'hair' && capCv) {   // hair standing a little proud of the head
+      const shell = capShell(A, B, Cc, capFrac, lambert({ map: repeatTex(capCv, 3, 1.5) }), { grow: 0.04, gap: look.curls ? 1.9 : 1.75 });
+      shell.position.y = B;
+      this.head.add(shell);
+      top = 2 * B + 0.035;
     }
-    const D = depth && depth.data ? decodeDepth(depth) : null;
-    const standOut = (u, v) => (D ? sampleDepth(D, u, v) * HEAD_H * RELIEF : 0);
-
-    // what covers the head in 3D: a knit crown + folded cuff, or a shell of hair standing proud of the head
-    let top = HEAD_H;
-    const topMat = knit(tex.top);
-    if (look.cover === 'knit') {
-      const cuffY = HEAD_H * (1 - (look.cuffLine || 0.4)) - 0.02, t = 0.035, ch = 0.11;
-      this.head.add(boxMesh(t, ch, HEAD_D + t, topMat, -(HEAD_W / 2 + t / 2 - 0.004), cuffY, -t / 2));
-      this.head.add(boxMesh(t, ch, HEAD_D + t, topMat, HEAD_W / 2 + t / 2 - 0.004, cuffY, -t / 2));
-      this.head.add(boxMesh(HEAD_W + 2 * t, ch, t, topMat, 0, cuffY, -(HEAD_D / 2 + t / 2 - 0.004)));
-      this.head.add(boxMesh(HEAD_W - 0.1, 0.07, HEAD_D - 0.1, topMat, 0, HEAD_H, -0.01));       // rounded crown
-      top = HEAD_H + 0.07;
-    } else if (look.cover === 'hair') {
-      const shell = boxMesh(HEAD_W + 0.05, HEAD_H * 0.36 + 0.04, HEAD_D + 0.03, topMat, 0, HEAD_H * 0.64, -0.03);
-      this.head.add(shell);           // its front face sits just behind the photo, so only top, sides and back show
-      top = HEAD_H + 0.04;
-    }
-    if (look.curls) {                 // big curls framing the face and falling to the shoulders
-      const cb = new VoxelBuilder();
-      const c1 = look.hairColor || 0x6b3f28, c2 = look.hairColor2 || shade(c1, 1.25);
-      let n = 0;
+    if (look.curls) {                      // round curls framing the face and falling to the shoulders
+      const list = [];
       for (const s of [-1, 1]) {
-        for (const [y, z, sz] of [[0.6, 0.2, 0.15], [0.6, 0.02, 0.16], [0.62, -0.18, 0.15], [0.35, 0.22, 0.16], [0.33, 0.03, 0.17], [0.35, -0.17, 0.15],
-          [0.1, 0.2, 0.15], [0.08, 0.02, 0.16], [0.1, -0.16, 0.14], [-0.12, 0.15, 0.13], [-0.14, -0.04, 0.14]]) {
-          cb.box(sz, sz, sz, s * (HEAD_W / 2 + sz / 2 - 0.03), y * HEAD_H - 0.05, z, n++ % 3 ? c1 : c2);
+        for (const [y, z, r] of [[0.66, 0.06, 0.08], [0.62, -0.12, 0.09], [0.42, 0.08, 0.085], [0.38, -0.1, 0.1],
+          [0.16, 0.04, 0.09], [0.13, -0.14, 0.095], [-0.06, 0.0, 0.085], [-0.1, -0.16, 0.09]]) {
+          list.push([s * (A * Math.sqrt(Math.max(0.2, 1 - ((y * 2 * B - B) / B) ** 2)) + r * 0.3), y * 2 * B, z, r]);
         }
       }
-      for (const [x, y] of [[-0.26, 0.62], [0, 0.66], [0.26, 0.62], [-0.22, 0.36], [0.05, 0.38], [0.27, 0.34], [-0.15, 0.1], [0.14, 0.08]]) {
-        cb.box(0.17, 0.17, 0.12, x, y * HEAD_H - 0.05, -(HEAD_D / 2 + 0.03), n++ % 3 ? c1 : c2);
+      for (const [x, y] of [[-0.24, 0.66], [0, 0.72], [0.24, 0.66], [-0.22, 0.4], [0.03, 0.42], [0.25, 0.38], [-0.15, 0.14], [0.14, 0.12]]) {
+        list.push([x, y * 2 * B, -(Cc * 0.85), 0.11]);
       }
-      const curlsMesh = new THREE.Mesh(cb.build(), vc);
-      curlsMesh.castShadow = true;
-      this.head.add(curlsMesh);
-      this.curlsMesh = curlsMesh;
+      const curls = new THREE.Mesh(blobs(list, [look.hairColor || 0x6a4128, look.hairColor2 || 0x8e5a36]), vc);
+      curls.castShadow = true;
+      this.head.add(curls);
+      this.curlsMesh = curls;
     }
 
-    // topper: the comb pokes out of the hat or hair; a cowlick sticks up; a pom-pom sits on a bobble hat
-    const combX = 0.02;
+    // topper: a rounded comb, a cowlick, or a pom-pom
     if (look.topper === 'pom') {
       const [pc, pc2] = look.pomColors || [0xe8424b, 0xffffff];
-      const pom = new VoxelBuilder();
-      pom.box(0.24, 0.16, 0.24, 0, top, -0.02, pc);
-      pom.box(0.18, 0.06, 0.18, 0, top + 0.16, -0.02, pc);
-      pom.box(0.28, 0.1, 0.14, 0, top + 0.03, -0.02, shade(pc, 0.92));
-      for (const [x, z] of [[-0.07, 0.06], [0.06, -0.08], [0.09, 0.07], [-0.08, -0.07], [0.0, 0.1]]) pom.box(0.05, 0.05, 0.05, x, top + 0.12, z, pc2);
-      this.head.add(new THREE.Mesh(pom.build(), vc));
+      const list = [[0, top + 0.1, -0.02, 0.13]];
+      for (const [x, y, z] of [[-0.08, 0.16, 0.06], [0.07, 0.17, -0.08], [0.09, 0.14, 0.07], [-0.08, 0.13, -0.07], [0, 0.22, 0.02], [0.02, 0.1, 0.11]]) list.push([x, top + y, z, 0.045]);
+      this.head.add(new THREE.Mesh(blobs(list, [pc, pc2]), vc));
     } else {
       const back = look.topper === 'tuft' ? -0.08 : 0;
-      const comb = new VoxelBuilder();
-      comb.box(0.09, 0.1, 0.12, combX, top - 0.01, 0.1 + back, PAL.red);
-      comb.box(0.09, 0.16, 0.12, combX, top - 0.01, -0.02 + back, PAL.red);
-      comb.box(0.09, 0.09, 0.12, combX, top - 0.01, -0.14 + back, PAL.red);
-      comb.box(0.092, 0.03, 0.1, combX, top + 0.12, -0.02 + back, shade(PAL.red, 1.15));    // highlight
-      this.head.add(new THREE.Mesh(comb.build(), vc));
+      for (const [z, r, h] of [[0.1, 0.06, 0.9], [-0.02, 0.075, 1.15], [-0.14, 0.055, 0.85]]) this.head.add(ball(r, red, 0.02, top + r * h * 0.55, z + back, 0.65, h, 1));
     }
     if (look.topper === 'tuft') {
       const hair = lambert({ color: look.hairColor || 0x3a2a1c });
       for (const [x, h, rz, rx] of [[-0.06, 0.2, 0.35, 0.25], [-0.02, 0.26, 0.05, 0.3], [0.03, 0.18, -0.3, 0.2]]) {
-        const strand = boxMesh(0.05, h, 0.05, hair, x, top - 0.04, 0.16);
+        const strand = new THREE.Mesh(new THREE.ConeGeometry(0.03, h, 6), hair);
+        strand.position.set(x, top + h * 0.4 - 0.04, 0.14);
         strand.rotation.set(rx, 0, rz);
         this.head.add(strand);
       }
     }
-    // beak (with a darker lower half and nostrils) + wattle under the chin, lined up with the face in the photo
-    const chinX = ((meta && meta.chin ? meta.chin[0] : 0.55) - 0.5) * HEAD_W;
-    const chinY = HEAD_H * (1 - (meta && meta.chin ? meta.chin[1] : 0.9));
-    const by = Math.max(0.005, chinY - 0.085);
-    const bz = HEAD_D / 2 + (meta && meta.chin ? standOut(meta.chin[0], Math.min(0.97, meta.chin[1] + 0.02)) : 0);   // sits on the sculpted chin
-    const beak = new VoxelBuilder();
-    beak.box(0.15, 0.06, 0.14, chinX, by + 0.03, bz + 0.07, PAL.orange);
-    beak.box(0.13, 0.035, 0.12, chinX, by, bz + 0.07, 0xd9861a);
-    beak.box(0.025, 0.012, 0.012, chinX - 0.035, by + 0.085, bz + 0.12, 0x8a4b12, NO_BOTTOM);
-    beak.box(0.025, 0.012, 0.012, chinX + 0.035, by + 0.085, bz + 0.12, 0x8a4b12, NO_BOTTOM);
-    beak.box(0.08, 0.12, 0.05, chinX, chinY - 0.2, bz + 0.03, PAL.red);                           // wattle
-    beak.box(0.06, 0.05, 0.04, chinX, chinY - 0.25, bz + 0.035, shade(PAL.red, 0.85));
-    this.beak = new THREE.Mesh(beak.build(), vc);
-    this.head.add(this.beak);
+    // beak (a rounded cone) + wattle, on the chin of the moulded face
+    const chin = meta && meta.chin ? meta.chin : [0.55, 0.9];
+    const at = H.surface(chin[0], Math.min(0.97, chin[1] + 0.03));
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.17, 10), orange);
+    beak.rotation.x = Math.PI / 2 + 0.15;
+    beak.position.set(at.x, at.y + B - 0.02, at.z + 0.07);
+    beak.scale.set(1.15, 1, 0.8);
+    this.beak = beak;
+    this.head.add(beak);
+    this.head.add(ball(0.04, red, at.x - 0.02, at.y + B - 0.1, at.z + 0.02, 1, 1.3, 0.8));
+    this.head.add(ball(0.035, red, at.x + 0.025, at.y + B - 0.11, at.z + 0.015, 1, 1.25, 0.8));
     this.pose.add(this.head);
 
     // only the big volumes cast shadows; small details are too small to matter (Gemini review F4)
-    const major = new Set([this.body, headBox, ...this.wings.map((w) => w.pivot.children[0]), ...this.legs.map((l) => l.children[0])]);
+    const major = new Set([this.body, H.base, ...this.wings.map((w) => w.pivot.children[0]), ...this.legs.map((l) => l.children[0])]);
     if (this.curlsMesh) major.add(this.curlsMesh);
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = major.has(o); o.receiveShadow = false; } });
     this.root.scale.setScalar(SCALE);
@@ -1084,6 +1118,110 @@ export class Chicken {
       this.root.rotation.y = 0;
     }
   }
+}
+```
+
+#### `src/render/head.js`
+```js
+// Round 3D heads. A smooth egg-shaped head wrapped in the character's hair / knit (on top) and feathers or
+// fur (below), with the face cut-out moulded onto its front: it follows the curve of the head plus the
+// photo's own depth (nose, brow, cheeks), and fades out softly where the head turns away.
+import * as THREE from 'three';
+import { decodeDepth, sampleDepth } from './relief.js';
+
+const lambert = (o) => new THREE.MeshLambertMaterial(o);
+
+/** Polar angle (0 at the crown) of the line `frac` of the head's height down from the top. */
+export const capAngle = (frac) => Math.acos(1 - 2 * Math.min(Math.max(frac, 0), 1));
+
+/** Point on an ellipsoid's front surface (or 0 outside its outline). x, y relative to the head's centre. */
+export function frontZ(a, b, c, x, y) {
+  const r2 = (x / a) ** 2 + (y / b) ** 2;
+  return r2 < 1 ? c * Math.sqrt(1 - r2) : 0;
+}
+
+/** Equirectangular wrap: the cap (hair / knit / fur image) down to `capFrac`, feathers below. */
+function wrapTexture(capImg, capFrac, featherColor = '#f8f5ef') {
+  if (typeof document === 'undefined') return null;   // unit tests (no canvas): plain material
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = featherColor; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(150,138,118,0.28)'; g.lineWidth = 2;
+  for (let y = 0; y < H + 16; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < W + 16; x += 16) { g.beginPath(); g.arc(x, y, 8, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }
+  if (capImg && capFrac > 0) {
+    const edge = (capAngle(capFrac) / Math.PI) * H;
+    g.save();
+    g.beginPath(); g.moveTo(0, 0);
+    for (let x = 0; x <= W; x += 8) g.lineTo(x, edge + Math.sin(x * 0.09) * 4 + Math.sin(x * 0.023) * 3);
+    g.lineTo(W, 0); g.closePath(); g.clip();
+    for (let x = 0; x < W; x += 128) for (let y = 0; y < edge + 12; y += 128) g.drawImage(capImg, x, y, 128, 128);
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/**
+ * opts: { a, b, c (semi-axes: half width, half height, half depth), cutout (face texture with alpha),
+ *         depth (from *_face_meta.json), relief (share of measured depth), capImg, capFrac, emissive }
+ * Returns { group, face, surface(u, v) -> point on the moulded face in head coordinates }.
+ * The group's origin is the centre of the head.
+ */
+export function roundHead({ a, b, c, cutout, depth, relief = 0.3, capImg, capFrac = 0, emissive = 0.14, featherColor }) {
+  const group = new THREE.Group();
+  const skull = new THREE.SphereGeometry(1, 48, 32);
+  skull.scale(a, b, c);
+  const base = new THREE.Mesh(skull, lambert({ map: wrapTexture(capImg, capFrac, featherColor) }));
+  base.castShadow = true;
+  group.add(base);
+
+  const D = depth && depth.data ? decodeDepth(depth) : null;
+  const gw = D ? D.w : 40, gh = D ? D.h : 48;
+  const plane = new THREE.PlaneGeometry(2 * a, 2 * b, gw - 1, gh - 1);   // rows from the top, like the depth map
+  const pos = plane.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const z = frontZ(a, b, c, pos.getX(i), pos.getY(i));
+    pos.setZ(i, z + (D ? D.a[i] * 2 * b * relief : 0) + 0.004);
+  }
+  plane.computeVertexNormals();
+  const faceMat = lambert({
+    map: cutout || null, transparent: true, alphaTest: 0.02, emissive: 0xffffff, emissiveMap: cutout || null, emissiveIntensity: emissive,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const face = new THREE.Mesh(plane, faceMat);
+  face.renderOrder = 1;
+  group.add(face);
+
+  const surface = (u, v) => {
+    const x = (u - 0.5) * 2 * a, y = (0.5 - v) * 2 * b;
+    return new THREE.Vector3(x, y, frontZ(a, b, c, x, y) + (D ? sampleDepth(D, u, v) * 2 * b * relief : 0));
+  };
+  return { group, base, face, faceMat, surface };
+}
+
+/** A shell over the top of the head (hair volume, a beanie's dome), open at the front so the face shows. */
+export function capShell(a, b, c, capFrac, material, { grow = 0.035, gap = 1.9, extra = 0.1 } = {}) {
+  const g = new THREE.SphereGeometry(1, 40, 18, Math.PI / 2 + gap / 2, Math.PI * 2 - gap, 0, Math.min(Math.PI, capAngle(capFrac) + extra));
+  g.scale(a + grow, b + grow * 0.8, c + grow);
+  const m = new THREE.Mesh(g, material);
+  m.castShadow = true;
+  return m;
+}
+
+/** A beanie's rolled cuff: a soft band around the head at the hat line, open at the front. */
+export function cuffBand(a, b, c, capFrac, material, { height = 0.1, out = 0.045, gap = 1.7 } = {}) {
+  const th = capAngle(capFrac);
+  const y = b * Math.cos(th);
+  const ring = new THREE.CylinderGeometry(1, 1, height, 40, 1, false, gap / 2, Math.PI * 2 - gap);
+  ring.scale(a * Math.sin(th) + out, 1, c * Math.sin(th) + out);
+  const m = new THREE.Mesh(ring, material);
+  m.position.y = y - height * 0.35;
+  m.castShadow = true;
+  return m;
 }
 ```
 

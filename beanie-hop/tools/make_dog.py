@@ -60,6 +60,13 @@ def main():
     bgf = fur(FRONT_W, FRONT_H, fur_rgb, 3)
     front = crop * mc[..., None] + bgf * (1 - mc[..., None])
     Image.fromarray((front * 255).astype(np.uint8)).save(os.path.join(o.out, 'dog_head_front.webp'), quality=90, method=6)
+    # cut-out for the round head: the dog's face with a soft oval edge, its own fur all around
+    yy, xx = np.mgrid[0:FRONT_H, 0:FRONT_W]
+    r = np.hypot((xx + 0.5) / FRONT_W * 2 - 1, (yy + 0.5) / FRONT_H * 2 - 1)
+    oval = np.clip((0.97 - r) / 0.16, 0, 1)
+    alpha = np.clip(mc * 1.15, 0, 1) * oval
+    rgba = np.dstack([front, alpha])
+    Image.fromarray((rgba * 255).astype(np.uint8), 'RGBA').save(os.path.join(o.out, 'dog_cutout.webp'), quality=90, method=6)
     Image.fromarray((fur(256, 256, fur_rgb, 5) * 255).astype(np.uint8)).save(os.path.join(o.out, 'dog_fur.webp'), quality=88)
 
     pbox = (box[0] - 20, box[1] - 30, box[2] + 20, box[3] + 40)
