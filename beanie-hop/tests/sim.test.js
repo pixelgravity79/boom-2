@@ -17,12 +17,12 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
 function stepFor(g, secs) { const n = Math.round(secs / C.DT); for (let i = 0; i < n; i++) g.step(C.DT); }
 
 // A world whose first rows are hand-made, for rule tests
-function custom(lanes, seed = 1) {
+function custom(lanes, seed = 1, rows = 40) {
   const w = new World(seed);
   w.ensure(C.BACK_LIMIT - 1);
   const base = (row) => ({ row, type: 'grass', d: 0, blocked: new Set(), decor: [], movers: [], dir: 1, speed: 0, pads: null, train: null, coins: [] });
-  for (let row = C.BACK_LIMIT; row < 40; row++) w.lanes.set(row, { ...base(row), ...(lanes[row] || {}) });
-  w.nextRow = 40;
+  for (let row = C.BACK_LIMIT; row < rows; row++) w.lanes.set(row, { ...base(row), ...(lanes[row] || {}) });
+  w.nextRow = rows;
   w.pathCol = 0;
   return new Game(seed, w);
 }
@@ -384,17 +384,35 @@ test('hopping every 2 s keeps the dog away (any hop resets the timer)', () => {
     g.input(k % 3 === 2 ? 'r' : 'f');
   }
 });
-test('hopping on when the dog comes makes it fall back', () => {
+const startChase = (g) => { g.input('f'); for (let i = 0; i < 120 * 30 && !g.eagleWarn; i++) g.step(C.DT); assert(g.eagleWarn && g.dog !== null, 'no chase'); };
+test('once the dog is after you, hopping does not call it off', () => {
   const g = custom({});
-  g.input('f');
-  let i = 0;
-  for (; i < 120 * 30 && !g.eagleWarn; i++) g.step(C.DT);
-  assert(g.eagleWarn && g.dog !== null, 'no chase');
-  for (let k = 0; k < 4; k++) { g.input('f'); stepFor(g, 0.2); }
-  assert(g.state === 'playing' && !g.eagleWarn, 'still chased: ' + g.state);
-  const d0 = g.p.r - g.dog;
-  stepFor(g, 0.5);
-  assert(g.dog === null || g.p.r - g.dog > d0, 'dog did not fall back');
+  startChase(g);
+  for (let k = 0; k < 4; k++) { g.input('f'); stepFor(g, 0.4); }   // 2.5 rows/s: slower than the dog
+  assert(g.eagleWarn && g.dog !== null, 'chase stopped after hopping');
+  stepFor(g, 4);
+  assert(g.state === 'dead' && g.death.kind === 'eagle', 'a slow chicken should still get caught: ' + g.state);
+});
+test('outrun the dog and it gives up', () => {
+  const g = custom({}, 1, 90);
+  startChase(g);
+  const ends = [];
+  for (let i = 0; i < 120 * 4; i++) { if (i % 6 === 0) g.input('f'); g.step(C.DT); ends.push(...g.drainEvents().filter((e) => e.type === 'eagleWarnEnd')); }
+  assert(g.state === 'playing' && !g.eagleWarn && ends.length === 1 && ends[0].reason === 'outran', JSON.stringify(ends));
+  assert(g.escapes === 1, 'escape not counted');
+});
+test('keep ahead of it for 12 s and it gets tired', () => {
+  const g = custom({}, 1, 90);
+  startChase(g);
+  const t0 = g.t, ends = [];
+  let next = g.t;
+  while (g.state === 'playing' && g.eagleWarn && g.t - t0 < 14) {
+    if (g.t >= next) { g.input('f'); next += 0.285; }   // just under the dog's speed: it gains a little, never enough
+    g.step(C.DT);
+    ends.push(...g.drainEvents().filter((e) => e.type === 'eagleWarnEnd'));
+  }
+  assert(g.state === 'playing' && ends.length === 1 && ends[0].reason === 'tired', g.state + ' ' + JSON.stringify(ends));
+  assert(Math.abs(g.t - t0 - C.DOG_TIRED) < 0.1, 'tired after ' + (g.t - t0).toFixed(2) + ' s');
 });
 // Grok F1 / ChatGPT F11
 test('a landing 0.25 past a log end still holds (documented tolerance)', () => {

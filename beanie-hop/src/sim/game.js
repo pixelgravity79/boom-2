@@ -13,6 +13,8 @@ export class Game {
     this.tick = 0;
     this.eagleWarn = false;
     this.dog = null;   // row of the chasing dog while it is after you, else null
+    this.chaseT = 0;   // when the current chase started
+    this.escapes = 0;  // chases survived this run
     this.state = 'ready'; // ready -> playing -> dead
     this.p = { x: 0, r: 0, face: 'f', hop: null, log: null, bumpT: -9, bumpUntil: 0, bumpDir: 'f', lastMoveT: 0 };
     this.queue = [];
@@ -87,20 +89,28 @@ export class Game {
     this.cam += C.autoScroll(this.score) * dt;
     if (pr > this.cam) this.cam += (pr - this.cam) * (1 - Math.exp(-C.CAM_FOLLOW * dt));
     const behind = this.cam - pr;
-    // the dog comes if you stand still for IDLE_DOG seconds, or fall too far behind the pressure line
+    // the dog comes if you stand still for IDLE_DOG seconds, or fall too far behind the pressure line.
+    // Once it's after you, hopping doesn't call it off: outrun it, or keep away until it tires out.
     const idle = p.hop ? 0 : this.t - p.lastMoveT;
-    const chase = idle >= C.IDLE_DOG || behind > C.EAGLE_WARN_MARGIN;
-    const calm = idle < C.IDLE_DOG && behind < C.EAGLE_WARN_MARGIN - 0.6;
-    if (!this.eagleWarn && chase) { this.eagleWarn = true; this.events.push({ type: 'eagleWarn' }); }
-    else if (this.eagleWarn && calm) { this.eagleWarn = false; this.events.push({ type: 'eagleWarnEnd' }); }
-    // the dog: sprints after you while the warning is on, falls back once you get going again
-    if (this.eagleWarn) {
+    if (!this.eagleWarn && (idle >= C.IDLE_DOG || behind > C.EAGLE_WARN_MARGIN)) {
+      this.eagleWarn = true;
+      this.chaseT = this.t;
       if (this.dog === null || this.dog < pr - C.DOG_START) this.dog = pr - C.DOG_START;
+      this.events.push({ type: 'eagleWarn' });
+    }
+    if (this.eagleWarn) {
       this.dog += C.DOG_SPEED * dt;
       if (this.dog >= pr - C.DOG_POUNCE) return this.die('eagle', { dogR: this.dog });
-    } else if (this.dog !== null) {
+      const outran = pr - this.dog > C.DOG_START + C.DOG_ESCAPE;
+      if (outran || this.t - this.chaseT > C.DOG_TIRED) {
+        this.eagleWarn = false;
+        this.escapes++;
+        p.lastMoveT = this.t;          // a fresh IDLE_DOG seconds before it can come back
+        this.events.push({ type: 'eagleWarnEnd', reason: outran ? 'outran' : 'tired' });
+      }
+    } else if (this.dog !== null) {    // gave up: trots back off the top of the screen
       this.dog -= C.DOG_SPEED * 0.8 * dt;
-      if (this.dog < pr - C.DOG_START - 2) this.dog = null;
+      if (this.dog < pr - C.DOG_START - 3) this.dog = null;
     }
     if (behind > C.EAGLE_MARGIN) this.die('eagle', { dogR: this.dog === null ? pr - C.DOG_START : this.dog });
   }

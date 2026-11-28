@@ -229,7 +229,7 @@ export class Renderer {
     let focusZ = (playing ? game.cam : pos.r) + chickenScreenUp / Math.sin(PITCH);
     let focusX = w < 12 ? THREE.MathUtils.clamp(pos.x * 0.45, -1.1, 1.1) : pos.x * 0.15;
     if (mode === 'title') { focusZ = pos.r + 0.25; focusX = pos.x; }
-    if (mode === 'play' && !death && game.dog !== null) focusZ = Math.min(focusZ, pos.r - 0.8);   // pan back: watch the dog coming
+    if (mode === 'play' && !death && game.eagleWarn && game.dog !== null) focusZ = Math.min(focusZ, pos.r - 0.8);   // pan back: watch the dog coming
     if (death) { focusZ = death.r + 0.27 * h / this.zoom / Math.sin(PITCH); focusX = death.x * 0.6 + focusX * 0.4; } // chicken in the top third, clear of the game-over card
     const follow = 1 - Math.exp(-dt * (mode === 'title' ? 6 : 7));
     this.camZ += (focusZ - this.camZ) * follow;

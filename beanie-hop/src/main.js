@@ -176,7 +176,10 @@ async function start(hot = {}) {
         if (!newBestShown && runStartBest > 0 && e.score > runStartBest) { newBestShown = true; ui.toast('NEW BEST!'); sound.best(); }
         changed = true;
       } else if (e.type === 'eagleWarn') { ui.danger(true); sound.barkWarn(); lastBark = performance.now(); }
-      else if (e.type === 'eagleWarnEnd') ui.danger(false);
+      else if (e.type === 'eagleWarnEnd') {
+        ui.danger(false);
+        if (e.reason) { run.escapes++; ui.toast(e.reason === 'outran' ? 'OUTRAN IT!' : 'IT GOT TIRED!'); changed = true; }
+      }
       else if (e.type === 'death') { ui.danger(false); onDeath(e.kind); }
     }
     if (changed && mode === 'play') announce(checkAchievements(save, run));

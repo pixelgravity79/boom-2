@@ -9,7 +9,7 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 **Characters and achievements:**
 - Three characters: **Beanie** (the original), **Red Tee** (50 corn) and **Pom-Pom** (100 corn), bought with corn in the Characters screen.
 - 20 achievements, each paying a corn bonus.
-- Fall behind and the family dog chases you down and pounces. In the code it's still called the "eagle".
+- Stand still for 6 seconds and the family dog comes after you. Outrun it or outlast it (12 s), or it pounces. In the code it's still called the "eagle".
 - Progress is saved in the browser, and older saves are upgraded automatically.
 
 **Controls:**

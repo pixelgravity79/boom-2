@@ -29,6 +29,7 @@ export const ACHIEVEMENTS = [
   A('die_car', 'Pancake', 'Get flattened by a car', 3, (s, r) => !!r && r.death === 'car'),
   A('die_train', 'Wrong Platform', 'Get hit by a train', 3, (s, r) => !!r && r.death === 'train'),
   A('die_water', "Can't Swim", 'End up in the river', 3, (s, r) => !!r && (r.death === 'splash' || r.death === 'swept')),
+  A('dog_escape', 'Not Today!', 'Get away from the dog', 10, (s, r) => !!r && r.escapes >= 1),
   A('die_eagle', 'Dog Pile', 'Get pounced on by the dog', 3, (s, r) => !!r && r.death === 'eagle'),   // id kept from the eagle days so saves stay valid
   A('games10', 'Regular', 'Play 10 games', 10, (s) => s.games >= 10, (s) => [s.games, 10]),
   A('games50', 'Hooked', 'Play 50 games', 25, (s) => s.games >= 50, (s) => [s.games, 50]),
@@ -38,7 +39,7 @@ export const ACHIEVEMENTS = [
 const ACH_IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
 
 /** A fresh per-run tracker. */
-export const newRun = () => ({ score: 0, corn: 0, logs: 0, pads: 0, rails: 0, fast30: false, death: null, banked: false });
+export const newRun = () => ({ score: 0, corn: 0, logs: 0, pads: 0, rails: 0, escapes: 0, fast30: false, death: null, banked: false });
 
 /** Unlock everything newly earned; pays each reward into the corn balance. Returns the newly unlocked achievements. */
 export function checkAchievements(save, run = null, now = Date.now()) {
