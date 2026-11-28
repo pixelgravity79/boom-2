@@ -192,6 +192,8 @@ img{-webkit-user-drag:none;user-select:none}
 .tcard .tc-sel{position:absolute;top:28px;left:50%;transform:translateX(-50%) rotate(-4deg);font:14px var(--fd);background:var(--sun);color:var(--ink);border:2px solid var(--ink);padding:2px 10px;border-radius:999px;z-index:2;white-space:nowrap}
 .tcard.locked{background:#3a3363}
 .tcard.locked img{filter:brightness(0) opacity(.75)}
+.tcard.secret{background:#2a2350}
+.tcard .tc-q{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:130px/1 var(--fd);color:#ffffff38;text-shadow:0 4px 0 #0003}
 .tcard .tc-lock{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;background:#fff;border:3px solid var(--ink);display:grid;place-items:center;z-index:2}
 .tcard .tc-lock svg{width:22px;height:22px;fill:var(--ink)}
 .tcard.legend:not(.locked)::after{content:"";position:absolute;inset:-50%;background:linear-gradient(115deg,transparent 40%,#ffffff70 47%,#ff9cf255 50%,#9cf6ff55 53%,transparent 60%);animation:holo 3s linear infinite;z-index:1;pointer-events:none}

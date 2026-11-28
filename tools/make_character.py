@@ -64,8 +64,11 @@ def cutout(im, A, C, o):
     alpha = np.where(alpha < .04, 0, alpha)
     solid = ndi.binary_fill_holes(alpha > .5)
     alpha = np.maximum(alpha, solid * cv2.GaussianBlur(solid.astype(np.float32), (0, 0), 1.5))
-    g = ImageEnhance.Color(ImageEnhance.Contrast(ImageOps.autocontrast(im, cutoff=.6)).enhance(o.contrast)).enhance(o.saturation)
-    g = Image.fromarray((np.clip((np.asarray(g, np.float32) / 255) ** o.gamma, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(radius=2.2, percent=70, threshold=2))
+    g = im if o.no_autocontrast else ImageOps.autocontrast(im, cutoff=.6)
+    g = ImageEnhance.Color(ImageEnhance.Contrast(g).enhance(o.contrast)).enhance(o.saturation)
+    g = np.asarray(g, np.float32) / 255
+    if o.cool: g = g * np.array([1 - o.cool, 1, 1 + o.cool * .6], np.float32)  # take the orange cast out of warm photos
+    g = Image.fromarray((np.clip(np.clip(g, 0, 1) ** o.gamma, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(radius=2.2, percent=70, threshold=2))
     solidm = cv2.GaussianBlur(alpha, (0, 0), 4) > .3; lab3, _ = ndi.label(solidm); solidm = lab3 == lab3[int(fcy), int(fcx)]
     alpha = alpha * ndi.binary_dilation(solidm, iterations=8)
     ys, xs = np.where(solidm)
@@ -121,6 +124,8 @@ if __name__ == '__main__':
     ap.add_argument('--hat', action='store_true', help='keep a hat or cap above the face')
     ap.add_argument('--hat-w', type=float, default=.45, help='how far a brim may stick out sideways (face widths)')
     ap.add_argument('--hat-h', type=float, default=1.1, help='how tall the hat may be above the face (face heights)')
+    ap.add_argument('--no-autocontrast', action='store_true', help='skip the automatic levels stretch (for soft, faded photos)')
+    ap.add_argument('--cool', type=float, default=0, help='cool down a warm/orange photo, e.g. 0.06')
     ap.add_argument('--gamma', type=float, default=1.0); ap.add_argument('--saturation', type=float, default=1.08); ap.add_argument('--contrast', type=float, default=1.06)
     ap.add_argument('--size', type=int, default=384); ap.add_argument('--cache', default=os.path.expanduser('~/.cache/flappy-fellas'))
     o = ap.parse_args()

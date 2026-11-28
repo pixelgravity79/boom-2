@@ -140,7 +140,8 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await page.evaluate(() => document.getElementById('homeBtn').click());
       await page.click('#charsBtn');
       const locked = await page.locator('#sheetBody .tcard.locked').count(), all = await page.locator('#sheetBody .tcard').count();
-      ok(all === 7 && locked === 3, all + ' cards, ' + locked + ' locked');
+      ok(all === 8 && locked === 4, all + ' cards, ' + locked + ' locked');
+      ok((await page.locator('#sheetBody .tcard.secret .tc-q').count()) === 1 && (await page.locator('#sheetBody .tcard.secret img').count()) === 0, 'secret card shows a ? and no photo');
       ok((await page.locator('#sheetBody .tc-price').count()) === 2, 'two shop fliers with price tags');
       ok((await page.textContent('#sheetBody')).includes('Score 100 in one flight'), 'requirement text');
       await page.click('#sheetClose');
@@ -231,6 +232,34 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       ok(score === 3 || score === 4, 'ended on ' + score);
       ok(await page.evaluate(() => !!FlappyLab.save().achievements.soclose), 'badge granted');
       ok((await page.textContent('#overBadges')).includes('So Close'), 'listed on the game-over panel');
+    });
+    await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
+    await ctx.close();
+  }
+
+  console.log('\nSecret flier');
+  {
+    const seed = () => { if (sessionStorage.getItem('x')) return; sessionStorage.setItem('x', 1);
+      const ach = {}; for (const id of ['liftoff', 'gravity', 'ten', 'twentyfive', 'night', 'fifty', 'hundred', 'legend', 'bullseye', 'shave', 'bubble', 'sweet', 'ceiling', 'marathon', 'soclose', 'persist', 'frequent', 'crew', 'daily', 'ghost', 'shopper']) ach[id] = 1;
+      localStorage.setItem('flappy-fellas-save-v2', JSON.stringify({ best: 210, unlocked: ['razz', 'critic', 'roadtrip', 'chill', 'legend', 'pompom', 'fairway'], seen: ['razz', 'critic', 'roadtrip', 'chill', 'legend', 'pompom', 'fairway'], achievements: ach, stats: { runs: 120, pokes: 9 } })); };
+    const { ctx, page, errors } = await openGame(browser, url, devices['iPhone 13'], seed);
+    await check('21/22 badges: the title teases the secret flier', async () => {
+      ok((await page.textContent('#teaserName')).includes('Secret'), await page.textContent('#teaserName'));
+      ok((await page.textContent('#teaserReq')).includes('21/22'), await page.textContent('#teaserReq'));
+    });
+    await check('earning the last badge (a poke) reveals the Camp Director, who can fly', async () => {
+      await page.locator('#pokeZone').dispatchEvent('pointerdown');
+      await page.waitForSelector('#reveal:not([hidden])', { timeout: 5000 });
+      ok((await page.textContent('#revealKicker')).includes('Secret'), await page.textContent('#revealKicker'));
+      await page.locator('#reveal').click({ position: { x: 20, y: 20 } });
+      await page.waitForSelector('#revealBtns:not([hidden])', { timeout: 3000 });
+      ok((await page.textContent('#revealText h3')) === 'Camp Director', await page.textContent('#revealText h3'));
+      await page.click('#revealUse');
+      const s = await page.evaluate(() => FlappyLab.save());
+      ok(s.selected === 'director' && s.unlocked.includes('director') && Object.keys(s.achievements).length === 22, JSON.stringify({ sel: s.selected }));
+      await page.click('#playBtn', { force: true });
+      await tapStage(page);
+      ok((await page.evaluate(() => FlappyLab.live().character)) === 'director', 'flying as the director');
     });
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
     await ctx.close();

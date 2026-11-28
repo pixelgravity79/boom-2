@@ -54,11 +54,20 @@
       bio: 'Zero expression, maximum focus. Has never once yelled \u201cfore\u201d in time.',
       quips: ['Fore! (Too late.)', 'Bad lie. Very bad lie.', 'I\u2019m taking a mulligan.'],
     },
+    // secret flier: unlocks the moment every badge is earned
+    {
+      id: 'director', name: 'Camp Director', sprite: 'char8', unlockAt: null, secret: true, rarity: 5, color: '#2e7d4f', accent: '#bfe8cf',
+      tagline: 'Saw every badge you earned. Quietly impressed.', trail: 'leaves', pitch: 0.8,
+      bio: 'Runs the whole camp from a creaky wooden chair. Has seen every flappy trick in the book, and taught most of them.',
+      quips: ['Back in my day, the pipes were taller.', 'I\u2019ll allow it.', 'Walk it off, camper.'],
+    },
   ];
   const CHAR_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
   const isShop = (c) => typeof c.cost === 'number';
-  const SCORE_CHARS = CHARACTERS.filter((c) => !isShop(c));
+  const isSecret = (c) => !!c.secret;
+  const SCORE_CHARS = CHARACTERS.filter((c) => !isShop(c) && !isSecret(c));
   const SHOP_CHARS = CHARACTERS.filter(isShop);
+  const SECRET_CHARS = CHARACTERS.filter(isSecret);
 
   /* Achievements. `run` checks receive the finished run summary and the save after stats were applied. */
   const ACHIEVEMENTS = [
@@ -122,7 +131,7 @@
     s.unlocked = Array.from(new Set(['razz', ...ids(raw.unlocked)]));
     s.seen = Array.from(new Set(['razz', ...ids(raw.seen)]));
     s.selected = CHAR_BY_ID[raw.selected] && s.unlocked.includes(raw.selected) ? raw.selected : 'razz';
-    if (raw.achievements && typeof raw.achievements === 'object') for (const k of Object.keys(raw.achievements)) if (ACH_BY_ID[k]) s.achievements[k] = num(raw.achievements[k], 1) || 1;
+    if (raw.achievements && typeof raw.achievements === 'object') for (const k of Object.keys(raw.achievements)) if (ACH_BY_ID[k] && raw.achievements[k]) s.achievements[k] = num(raw.achievements[k], 1) || 1;
     const st = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
     for (const k of Object.keys(s.stats)) if (k !== 'charRuns') s.stats[k] = Math.floor(num(st[k]));
     if (st.charRuns && typeof st.charRuns === 'object') for (const k of Object.keys(st.charRuns)) if (CHAR_BY_ID[k]) s.stats.charRuns[k] = Math.floor(num(st.charRuns[k]));
@@ -137,6 +146,7 @@
     s.pendingReveal = ids(raw.pendingReveal);
     // never lose an unlock the score already earned
     for (const c of SCORE_CHARS) if (Math.max(s.best, s.legacyBest) >= c.unlockAt && !s.unlocked.includes(c.id)) { s.unlocked.push(c.id); if (!s.pendingReveal.includes(c.id)) s.pendingReveal.push(c.id); }
+    unlockSecrets(s); // ...or that the badges already earned
     return s;
   }
 
@@ -212,9 +222,20 @@
     return fresh;
   }
 
+  function allBadges(save) { return ACHIEVEMENTS.every((a) => save.achievements[a.id]); }
+
+  /** The secret flier joins the moment the last badge is earned. Returns the ids it unlocked. */
+  function unlockSecrets(save) {
+    if (!allBadges(save)) return [];
+    const fresh = SECRET_CHARS.filter((c) => !save.unlocked.includes(c.id));
+    for (const c of fresh) { save.unlocked.push(c.id); if (!save.pendingReveal.includes(c.id) && !save.seen.includes(c.id)) save.pendingReveal.push(c.id); }
+    return fresh.map((c) => c.id);
+  }
+
   function grant(save, id, now) {
     if (!ACH_BY_ID[id] || save.achievements[id]) return null;
     save.achievements[id] = now || Date.now();
+    unlockSecrets(save); // every badge goes through here: flights, pokes and shop purchases alike
     return ACH_BY_ID[id];
   }
 
@@ -255,8 +276,9 @@
         save.daily.character = char;
       }
     }
-    const achievements = [];
+    const achievements = [], before = save.unlocked.slice();
     for (const a of ACHIEVEMENTS) if (a.run && !save.achievements[a.id] && a.run(run, save)) achievements.push(grant(save, a.id, now));
+    for (const id of save.unlocked) if (!before.includes(id)) unlocked.push(id); // the secret flier, if that was the last badge
     const perks = PERKS.filter((p) => perkUnlocked(save, p.id) && !perksBefore.includes(p.id));
     save.updatedAt = now;
     return { prevBest, newBest, unlocked, achievements, perks, dailyBest, soClose: run.soClose };
@@ -283,5 +305,5 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
-  return { SAVE_VERSION, CHARACTERS, CHAR_BY_ID, SCORE_CHARS, SHOP_CHARS, isShop, wallet, buy, ACHIEVEMENTS, ACH_BY_ID, PERKS, defaultSave, sanitize, merge, migrateLegacy, nextUnlock, liveUnlock, grant, playerFlaps, earnedCount, perkUnlocked, applyRun, quip, today };
+  return { SAVE_VERSION, CHARACTERS, CHAR_BY_ID, SCORE_CHARS, SHOP_CHARS, isShop, wallet, buy, SECRET_CHARS, isSecret, allBadges, ACHIEVEMENTS, ACH_BY_ID, PERKS, defaultSave, sanitize, merge, migrateLegacy, nextUnlock, liveUnlock, grant, playerFlaps, earnedCount, perkUnlocked, applyRun, quip, today };
 });

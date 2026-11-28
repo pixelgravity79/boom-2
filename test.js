@@ -382,6 +382,38 @@ test('So Close counts in Daily Flights too: tying today\'s daily best', () => {
   assert.equal(P.applyRun(u, runOf({ score: 49, mode: 'daily', date: '2026-11-28' })).soClose, true);
 });
 
+test('secret flier: unlocks the moment every badge is earned, by any route', () => {
+  const others = P.ACHIEVEMENTS.filter((a) => a.id !== 'liftoff');
+  // route 1: the last badge comes from a flight
+  const s = P.defaultSave();
+  for (const a of others) P.grant(s, a.id, 1);
+  assert.ok(!s.unlocked.includes('director'), 'not before the last badge');
+  const info = P.applyRun(s, runOf({ score: 3 }));
+  assert.ok(info.achievements.some((a) => a.id === 'liftoff'));
+  assert.ok(s.unlocked.includes('director') && info.unlocked.includes('director'));
+  assert.ok(s.pendingReveal.includes('director'), 'gets a reveal ceremony');
+  // route 2: the last badge is a poke (or any other grant)
+  const t = P.defaultSave();
+  for (const a of P.ACHIEVEMENTS) if (a.id !== 'poke') P.grant(t, a.id, 1);
+  assert.ok(!t.unlocked.includes('director'));
+  P.grant(t, 'poke', 2);
+  assert.ok(t.unlocked.includes('director'));
+  // route 3: the last badge is the shop purchase
+  const u = P.defaultSave(); u.stats.mallows = 30;
+  for (const a of P.ACHIEVEMENTS) if (a.id !== 'shopper') P.grant(u, a.id, 1);
+  assert.equal(P.buy(u, 'pompom').ok, true);
+  assert.ok(u.unlocked.includes('director'));
+  assert.deepEqual(u.pendingReveal, ['pompom', 'director'], 'purchase reveal, then the secret');
+  // never by score, never for sale; a save that already has every badge is repaired on load
+  const f = P.defaultSave(); P.liveUnlock(f, 99999);
+  assert.ok(!f.unlocked.includes('director'));
+  assert.equal(P.buy(t, 'director').reason, 'not-for-sale');
+  const all = Object.fromEntries(P.ACHIEVEMENTS.map((a) => [a.id, 1]));
+  assert.ok(P.sanitize({ achievements: all }).unlocked.includes('director'));
+  assert.ok(!P.sanitize({ achievements: Object.assign({}, all, { poke: undefined }) }).unlocked.includes('director'));
+  assert.equal(P.CHAR_BY_ID.director.sprite, 'char8');
+});
+
 test('quips cover every outcome', () => {
   const s = P.defaultSave();
   const cases = [runOf({ flaps: 0 }), runOf({ deathCause: 'pipe-top' }), runOf({ deathCause: 'pipe-bottom', character: 'legend' }), runOf({ score: 49 })];

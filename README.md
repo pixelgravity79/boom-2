@@ -12,7 +12,7 @@ Rebuilt from the original *Flappy Fellas · Claude Lab* (Camp Guy / Couch Guy). 
 
 ## What's in it
 
-**Fliers.** Seven characters cut out of real photos (background removed, die-cut sticker border, cartoon wings). Five unlock by score, two are bought with marshmallows:
+**Fliers.** Eight characters cut out of real photos (background removed, die-cut sticker border, cartoon wings). Five unlock by score, two are bought with marshmallows, and one is a secret:
 
 | Flier | Unlock | Quirk |
 |---|---|---|
@@ -23,8 +23,11 @@ Rebuilt from the original *Flappy Fellas · Claude Lab* (Camp Guy / Couch Guy). 
 | Golden Razz *(legendary)* | score 200 | gold statue finish, crown, rainbow trail, harp flaps |
 | Pom-Pom Pilot | shop: 30 marshmallows | snowflake trail, sleigh-bell flaps |
 | Fairway Flier | shop: 30 marshmallows | golf-ball trail, golf-swing *tink* flaps |
+| ??? *(secret)* | earn every badge | autumn-leaf trail, coach-whistle flaps |
 
 Unlocks are saved the instant the score is reached (a crash a frame later can't lose them), get a toast and confetti mid-flight, then a full reveal ceremony at game over: drum roll, a shaking mystery trading card, a flash, a fanfare and a card flip. The **Fliers** screen shows a trading card for each, with locked silhouettes, requirements and progress bars.
+
+**Secret flier.** Shown only as a "?" card (no photo, not even a silhouette) with your badge count until the last badge is earned, whether that comes from a flight, a poke or a shop purchase; then it gets its own reveal ceremony.
 
 **Marshmallow shop.** Every golden marshmallow you collect goes into a bank (shown on the title screen and in flight). Shop fliers are bought from the bottom of the Fliers screen with a two-tap confirm, then get the same reveal ceremony. The bank is *collected minus spent*, so marshmallows collected before the shop existed count, and a purchase can't be undone or double-spent by an older cloud copy.
 
@@ -54,7 +57,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 | `progress.js` | characters, unlocks, achievements, save sanitising/merging, quips (UMD, no DOM) |
 | `game.js` | renderer, audio synth, input, menus, unlock ceremony, share card |
 | `index.html`, `style.css` | markup and styles |
-| `assets/char1-7.webp` | character sprites |
+| `assets/char1-8.webp` | character sprites |
 | `build.js` | builds `dist/index.html` (single file) and `dist/artifact.html` (same page without the html/head/body skeleton) |
 | `test.js` | Node regression tests for engine + progression |
 | `tests/e2e.js` | Playwright browser tests with iPhone / Pixel / iPad / desktop emulation |
@@ -63,9 +66,9 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ## Test and build
 
 ```sh
-node test.js              # 28 engine + progression tests (no dependencies)
+node test.js              # 32 engine + progression tests (no dependencies)
 npm install               # once, for Playwright
-node tests/e2e.js         # 33 browser checks against index.html
+node tests/e2e.js         # 39 browser checks against index.html
 node build.js             # -> dist/index.html, dist/artifact.html
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```
@@ -86,6 +89,6 @@ FlappyLab.live(); FlappyLab.save(); FlappyLab.perf(); FlappyLab.bench()
 
 ## Adding a flier
 
-1. `python tools/make_character.py photo.jpg assets/char8.webp` (tweak `--cut`, `--rx` if long hair needs trimming; add `--hat` for hats and caps).
-2. Add an entry to `CHARACTERS` in `progress.js` (`sprite: 'char8'`, colours, trail, quips, and either `unlockAt: <score>` or `unlockAt: null, cost: <marshmallows>` for the shop).
+1. `python tools/make_character.py photo.jpg assets/char8.webp` (tweak `--cut`, `--rx` if long hair needs trimming; add `--hat` for hats and caps; `--no-autocontrast --cool 0.07` for faded, warm photos).
+2. Add an entry to `CHARACTERS` in `progress.js` (`sprite: 'char8'`, colours, trail, quips, and either `unlockAt: <score>`, `unlockAt: null, cost: <marshmallows>` for the shop, or `unlockAt: null, secret: true`).
 3. `node test.js && node build.js`.

@@ -137,6 +137,7 @@
         const p = ch ? ch.pitch : 1;
         if (ch && ch.id === 'roadtrip') { tone({ type: 'square', f: 520, dur: 0.05, vol: 0.05 }); tone({ type: 'square', f: 415, dur: 0.06, vol: 0.045, delay: 0.06 }); }
         else if (ch && ch.id === 'pompom') { [2637, 3136, 2349].forEach((f, i) => tone({ type: 'sine', f, dur: 0.07, vol: 0.035, delay: i * 0.03 })); noise({ type: 'highpass', f: 6500, dur: 0.08, vol: 0.06 }); }
+        else if (ch && ch.id === 'director') { tone({ type: 'sine', f: 2350, f2: 2150, dur: 0.06, vol: 0.045 }); tone({ type: 'sine', f: 2350, f2: 2200, dur: 0.07, vol: 0.04, delay: 0.065 }); noise({ type: 'highpass', f: 3500, dur: 0.1, vol: 0.05 }); }
         else if (ch && ch.id === 'fairway') { tone({ type: 'sine', f: 2600, f2: 2200, dur: 0.06, vol: 0.06 }); tone({ type: 'triangle', f: 5200, dur: 0.03, vol: 0.02 }); }
         else if (ch && ch.id === 'legend') { [0, 4, 7].forEach((n, i) => tone({ type: 'triangle', f: mtof(84 + n), dur: 0.12, vol: 0.05, delay: i * 0.025 })); }
         else tone({ type: 'sine', f: 430 * p, f2: 760 * p, dur: 0.07, vol: 0.07 });
@@ -542,6 +543,7 @@
         case 'note': ctx.fillStyle = p.color; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.size * 0.7, p.size * 0.5, -0.4, 0, TAU); ctx.fill(); ctx.fillRect(p.x + p.size * 0.45, p.y - p.size * 2, 2, p.size * 2); ctx.fillRect(p.x + p.size * 0.45, p.y - p.size * 2, p.size * 0.9, 2.2); break;
         case 'zzz': ctx.font = `${Math.round(p.size)}px "Lilita One", sans-serif`; ctx.fillStyle = '#fff'; ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.strokeText('z', p.x, p.y); ctx.fillText('z', p.x, p.y); break;
         case 'firefly': ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= 0.5 + 0.5 * Math.sin(p.life * 0.15 + p.rot); ctx.drawImage(L.glow, p.x - 10, p.y - 10, 20, 20); ctx.globalCompositeOperation = 'source-over'; break;
+        case 'leaf': ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.color; ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.5, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#00000040'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-p.size, 0); ctx.lineTo(p.size, 0); ctx.stroke(); ctx.restore(); break;
         case 'golf': ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#b9c2d8'; for (const [dx, dy] of [[-1.5, -1], [1.4, -0.4], [0, 1.6]]) { ctx.beginPath(); ctx.arc(p.x + dx, p.y + dy, 0.8, 0, TAU); ctx.fill(); } break;
         default: ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill();
       }
@@ -703,11 +705,12 @@
     else if (m === 'countdown') { show('countdown'); }
   }
 
+  const QMARK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><text x="20" y="31" font-size="30" text-anchor="middle" font-family="Arial Black,sans-serif" font-weight="900" fill="#ffffff">?</text></svg>');
   function refreshTitle() {
     char = char0();
     $('titleBest').textContent = save.best;
     $('titleMallows').textContent = P.wallet(save);
-    const nxt = P.nextUnlock(save), shopNext = P.SHOP_CHARS.find((c) => !save.unlocked.includes(c.id));
+    const nxt = P.nextUnlock(save), shopNext = P.SHOP_CHARS.find((c) => !save.unlocked.includes(c.id)), secretNext = P.SECRET_CHARS.find((c) => !save.unlocked.includes(c.id));
     const face = $('teaser').querySelector('.teaser-face');
     if (nxt) {
       $('teaserImg').src = spriteURL(nxt.sprite); face.classList.remove('open');
@@ -717,6 +720,10 @@
       $('teaserImg').src = spriteURL(shopNext.sprite); face.classList.add('open');
       $('teaserName').textContent = 'Shop: ' + shopNext.name;
       $('teaserReq').textContent = P.wallet(save) >= shopNext.cost ? 'You can buy this now!' : 'Costs ' + shopNext.cost + ' marshmallows';
+    } else if (secretNext) {
+      $('teaserImg').src = QMARK; face.classList.add('open');
+      $('teaserName').textContent = 'Secret flier: ???';
+      $('teaserReq').textContent = 'Earn every badge (' + P.earnedCount(save) + '/' + P.ACHIEVEMENTS.length + ')';
     } else {
       $('teaserImg').src = spriteURL('char5'); face.classList.add('open');
       $('teaserName').textContent = 'All fliers unlocked!';
@@ -954,6 +961,7 @@
       else if (tr === 'stars') part('star', C.x - 20, s.y + rand(-10, 10), { vx: -s.speed * 0.7, vy: rand(-0.4, 0.4), life: 30, size: rand(3, 5), color: '#ff9fd0', vr: 0.1 });
       else if (tr === 'notes' && s.tick % 15 === 0) part('note', C.x - 24, s.y + rand(-8, 6), { vx: -s.speed * 0.6, vy: -0.6, life: 50, size: 5, color: '#2ea37a' });
       else if (tr === 'snow') part('flake', C.x - 20, s.y + rand(-16, 6), { vx: -s.speed * 0.5, vy: rand(0.3, 0.9), life: 55, size: rand(1.6, 3.2), color: '#ffffff', alpha: 0.95 });
+      else if (tr === 'leaves' && s.tick % 9 === 0) part('leaf', C.x - 20, s.y + rand(-12, 8), { vx: -s.speed * 0.5, vy: rand(0.2, 0.7), life: 70, size: rand(4, 6), color: ['#e8743b', '#f2b134', '#c0392b', '#7fae3e'][(s.tick / 9) % 4 | 0], vr: rand(-0.15, 0.15) });
       else if (tr === 'golf' && s.tick % 20 === 0) part('golf', C.x - 22, s.y + 10, { vx: -s.speed * 0.4 - 1.5, vy: rand(-2.6, -1.2), g: 0.16, life: 50, size: 4.5 });
       else if (tr === 'puffs' && s.tick % 10 === 0) part('puff', C.x - 26, s.y + 16, { vx: -s.speed * 0.8, vy: 0.2, life: 30, size: 4, grow: 0.25, color: '#dcdce8', alpha: 0.6 });
     }
@@ -1449,7 +1457,7 @@
     P1.react = { kind: kinds[pokeCount % kinds.length], t: now(), dur: 650 };
     P1.speech = { text: was ? 'Okay, okay, I’m awake!' : pokeCount % 4 === 0 ? char.quips[(pokeCount / 4) % char.quips.length | 0] : POKES[(pokeCount - 1) % (POKES.length - 1)], until: now() + 1500 };
     Sound.boing(); burst(P1.dispX, P1.dispY, 8, 'star', 4);
-    if (save.stats.pokes >= 10) { const a = P.grant(save, 'poke'); if (a) { toast('Badge earned', a.title, a.icon); sessionNew.badges++; } }
+    if (save.stats.pokes >= 10) { const a = P.grant(save, 'poke'); if (a) { toast('Badge earned', a.title, a.icon); sessionNew.badges++; if (save.pendingReveal.length) setTimeout(runReveals, 1400); } }
     persist();
   });
 
@@ -1475,9 +1483,10 @@
   function cardHTML(ch, o = {}) {
     const n = P.CHARACTERS.indexOf(ch) + 1, r = ch.rarity || 1, stars = '★'.repeat(r) + '☆'.repeat(5 - r), tot = String(P.CHARACTERS.length).padStart(2, '0');
     const lock = '<span class="tc-lock"><svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1.5v11h-13V10H7zm2.5 0h5V8a2.5 2.5 0 0 0-5 0v2z"/></svg></span>';
-    return '<div class="tcard' + (o.locked ? ' locked' : '') + (ch.legendary ? ' legend' : '') + (o.mystery ? ' mystery' : '') + (o.selected ? ' selected' : '') + '" style="--cc:' + ch.color + '">' +
+    const hide = o.locked && ch.secret;
+    return '<div class="tcard' + (o.locked ? ' locked' : '') + (hide ? ' secret' : '') + (ch.legendary || (ch.secret && !o.locked) ? ' legend' : '') + (o.mystery ? ' mystery' : '') + (o.selected ? ' selected' : '') + '" style="--cc:' + ch.color + '">' +
       '<span class="tc-stars">' + stars + '</span><span class="tc-no">' + String(n).padStart(2, '0') + '/' + tot + '</span>' +
-      '<img src="' + spriteURL(ch.sprite) + '" alt="">' + (o.locked ? lock : '') + (o.selected ? '<span class="tc-sel">Flying</span>' : '') +
+      (hide ? '<span class="tc-q">?</span>' : '<img src="' + spriteURL(ch.sprite) + '" alt="">') + (o.locked && !hide ? lock : '') + (o.selected ? '<span class="tc-sel">Flying</span>' : '') +
       (o.price ? '<span class="tc-price"><i class="mi"></i>' + ch.cost + '</span>' : '') +
       '<span class="tc-name">' + (o.locked ? '? ? ?' : ch.name) + '</span></div>';
   }
@@ -1493,7 +1502,7 @@
       if (!id) { close(); return; }
       cur = P.CHAR_BY_ID[id];
       el.hidden = false; el.classList.remove('lit');
-      $('revealKicker').textContent = cur.legendary ? 'Legendary flier unlocked!' : P.isShop(cur) ? 'Flier purchased!' : 'New flier unlocked!';
+      $('revealKicker').textContent = cur.secret ? 'Secret flier unlocked!' : cur.legendary ? 'Legendary flier unlocked!' : P.isShop(cur) ? 'Flier purchased!' : 'New flier unlocked!';
       $('revealKicker').style.animation = 'none'; void el.offsetWidth; $('revealKicker').style.animation = '';
       const wrap = $('revealCard');
       wrap.innerHTML = cardHTML(cur, { mystery: true });
@@ -1515,12 +1524,12 @@
       Sound.fanfare(true); haptic([30, 50, 30, 50, 80]);
       const r = wrap.getBoundingClientRect(), sr = stage.getBoundingClientRect();
       fxConfetti(cur.legendary ? 220 : 140, r.left - sr.left + r.width / 2, r.top - sr.top + r.height / 2, 1.1);
-      if (cur.legendary) fxRain(120);
+      if (cur.legendary || cur.secret) fxRain(120);
       const t = $('revealText');
       t.innerHTML = '';
       const h = document.createElement('h3'); h.textContent = cur.name;
       const p = document.createElement('p'); p.textContent = cur.bio;
-      const q = document.createElement('span'); q.className = 'req'; q.textContent = P.isShop(cur) ? 'Bought for ' + cur.cost + ' marshmallows' : cur.unlockAt ? 'Unlocked at ' + cur.unlockAt + ' points' : 'Starter';
+      const q = document.createElement('span'); q.className = 'req'; q.textContent = cur.secret ? 'Unlocked by earning all ' + P.ACHIEVEMENTS.length + ' badges' : P.isShop(cur) ? 'Bought for ' + cur.cost + ' marshmallows' : cur.unlockAt ? 'Unlocked at ' + cur.unlockAt + ' points' : 'Starter';
       t.append(h, p, q);
       $('revealBtns').hidden = false; $('revealSkip').hidden = true;
       if (!save.seen.includes(cur.id)) save.seen.push(cur.id);
@@ -1571,7 +1580,7 @@
     const locked = !owned && !shop; // shop fliers are shown in full: you get to see what you're buying
     let h = '<div class="cslot' + (ch.legendary ? ' wide' : '') + '" style="position:relative">';
     if (sessionNew.chars.has(ch.id)) h += '<span class="new-tag">New!</span>';
-    const label = owned ? ch.name : shop ? ch.name + ', costs ' + ch.cost + ' marshmallows' : 'Locked flier, score ' + ch.unlockAt;
+    const label = owned ? ch.name : shop ? ch.name + ', costs ' + ch.cost + ' marshmallows' : ch.secret ? 'Secret flier, earn every badge' : 'Locked flier, score ' + ch.unlockAt;
     h += '<button class="tcard-btn" data-char="' + ch.id + '" style="all:unset;display:block;cursor:pointer" aria-label="' + label + '">' + cardHTML(ch, { locked, selected: isSel, price: shop && !owned }) + '</button>';
     if (owned) {
       h += '<div class="cinfo">' + ch.tagline + '<br>Best: <b>' + (save.bestByChar[ch.id] || 0) + '</b></div>';
@@ -1580,6 +1589,9 @@
       const bank = P.wallet(save), pct = Math.min(100, (bank / ch.cost) * 100);
       h += '<div class="cinfo">' + ch.tagline + '<div class="cbar"><i style="width:' + pct + '%"></i></div></div>';
       h += bank >= ch.cost ? '<button class="btn buy" data-buy="' + ch.id + '">Buy \u00b7 <i class="mi"></i>' + ch.cost + '</button>' : '<button class="btn buy" disabled>Need ' + (ch.cost - bank) + ' more</button>';
+    } else if (ch.secret) {
+      const n = P.earnedCount(save), tot = P.ACHIEVEMENTS.length;
+      h += '<div class="cinfo">Earn every badge: <b>' + n + '/' + tot + '</b><div class="cbar"><i style="width:' + Math.min(100, (n / tot) * 100) + '%"></i></div></div>';
     } else {
       const pct = Math.min(100, (save.best / ch.unlockAt) * 100);
       h += '<div class="cinfo">Score <b>' + ch.unlockAt + '</b> in one flight<div class="cbar"><i style="width:' + pct + '%"></i></div></div>';
@@ -1591,12 +1603,17 @@
     h += '<div class="cards">' + P.SCORE_CHARS.map(slotHTML).join('') + '</div>';
     h += '<div class="shop-head"><h3>Marshmallow shop</h3><span class="chip chip-mallow"><i class="mi"></i><b>' + P.wallet(save) + '</b></span></div>';
     h += '<p class="sheet-sub">Every golden marshmallow you grab goes in the bank. Spend them here.</p>';
-    return h + '<div class="cards">' + P.SHOP_CHARS.map(slotHTML).join('') + '</div>';
+    h += '<div class="cards">' + P.SHOP_CHARS.map(slotHTML).join('') + '</div>';
+    const secretOwned = P.SECRET_CHARS.every((c) => save.unlocked.includes(c.id));
+    h += '<div class="shop-head"><h3>Secret flier</h3></div><p class="sheet-sub">' + (secretOwned ? 'You earned every badge. Respect.' : 'Earn every merit badge to find out who this is.') + '</p>';
+    return h + '<div class="cards">' + P.SECRET_CHARS.map(slotHTML).join('') + '</div>';
   }
   function badgesHTML() {
     const n = P.earnedCount(save), tot = P.ACHIEVEMENTS.length;
     const hues = ['#ff5d73', '#ff9f1c', '#2ed3a0', '#3fb4ff', '#7a5cff', '#ff6fb5', '#21b6a8'];
-    let h = '<div class="badge-sum"><b>' + n + '/' + tot + '</b><div class="cbar"><i style="width:' + (n / tot) * 100 + '%"></i></div></div><div class="badges">';
+    const sec = P.SECRET_CHARS[0], secOwned = sec && save.unlocked.includes(sec.id);
+    let h = '<div class="badge-sum"><b>' + n + '/' + tot + '</b><div class="cbar"><i style="width:' + (n / tot) * 100 + '%"></i></div></div>';
+    h += '<p class="sheet-sub">' + (secOwned ? 'Every badge earned: the ' + sec.name + ' has joined your fliers!' : 'Earn every badge to unlock a secret flier.') + '</p><div class="badges">';
     P.ACHIEVEMENTS.forEach((a, i) => {
       const got = !!save.achievements[a.id];
       h += '<div class="bdg' + (got ? '' : ' locked') + '"><span class="patch" style="--pc:' + hues[i % hues.length] + '">' + a.icon + '</span><b>' + a.title + '</b><small>' + a.desc + '</small></div>';
@@ -1656,7 +1673,7 @@
       persist(); Sound.kaching(); haptic([15, 30, 15]);
       if (res.achievement) { sessionNew.badges++; setTimeout(() => toast('Badge earned', res.achievement.title, res.achievement.icon), 300); }
       closeSheet();
-      Reveal.open([bid], () => { if (mode === 'title') refreshTitle(); });
+      Reveal.open(save.pendingReveal.slice(), () => { if (mode === 'title') refreshTitle(); }); // the purchase, plus the secret if that was the last badge
       return;
     }
     const id = (pick && pick.dataset.pick) || (card && card.dataset.char);
