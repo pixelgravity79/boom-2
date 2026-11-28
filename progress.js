@@ -76,7 +76,7 @@
     { id: 'sweet', icon: '\u{1F36C}', title: 'Sweet Tooth', desc: 'Collect 50 golden marshmallows in total.', run: (r, s) => s.stats.mallows >= 50 },
     { id: 'ceiling', icon: '\u{1F64B}', title: 'Ceiling Inspector', desc: 'Bonk your head on the top of the sky 10 times (adds up across flights).', run: (r, s) => s.stats.bonks >= 10 },
     { id: 'marathon', icon: '⏱️', title: 'Marathon', desc: 'Stay airborne for 3 minutes.', run: (r) => r.ticks >= 60 * 180 },
-    { id: 'soclose', icon: '\u{1F62C}', title: 'So Close', desc: 'Crash 1 point short of an unlock or a new personal best.', run: (r) => r.soClose },
+    { id: 'soclose', icon: '\u{1F62C}', title: 'So Close', desc: 'Crash 1 point short of an unlock, a new personal best or a new daily best.', run: (r) => r.soClose },
     { id: 'persist', icon: '\u{1F501}', title: 'Persistence', desc: 'Take 25 flights.', run: (r, s) => s.stats.runs >= 25 },
     { id: 'frequent', icon: '\u{1F9F3}', title: 'Frequent Flier', desc: 'Take 100 flights.', run: (r, s) => s.stats.runs >= 100 },
     { id: 'crew', icon: '\u{1F46F}', title: 'The Whole Crew', desc: 'Fly once as each of the four originals.', run: (r, s) => ['razz', 'critic', 'roadtrip', 'chill'].every((id) => (s.stats.charRuns[id] || 0) > 0) },
@@ -238,10 +238,11 @@
     const newBest = run.score > prevBest;
     save.best = Math.max(save.best, run.score);
     save.bestByChar[char] = Math.max(save.bestByChar[char] || 0, run.score);
-    // "so close": one short of an unlock that wasn't already earned before this run
-    // "so close": one point short of an unlock not yet earned, or tying your best (one more would have been a record)
+    // "so close": one point short of an unlock not yet earned, or tying a best (one more would have been a record):
+    // your personal best in any mode, or today's daily best in a Daily Flight
+    const prevDaily = run.mode === 'daily' && run.date && save.daily.date === run.date ? save.daily.best : 0;
     const shortOfUnlock = SCORE_CHARS.some((c) => c.unlockAt > 0 && run.score === c.unlockAt - 1 && prevBest < c.unlockAt);
-    run.soClose = shortOfUnlock || (prevBest >= 5 && run.score === prevBest);
+    run.soClose = shortOfUnlock || (prevBest >= 5 && run.score === prevBest) || (prevDaily >= 5 && run.score === prevDaily);
     let dailyBest = false;
     if (run.mode === 'daily' && run.date) {
       if (save.daily.date !== run.date) save.daily = { date: run.date, best: 0, ghost: [], attempts: 0, character: char };

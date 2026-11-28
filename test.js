@@ -352,6 +352,25 @@ test('So Close works even with every flier unlocked (one short of a new best)', 
   assert.equal(P.applyRun(fresh, runOf({ score: 20 })).soClose, true, 'tied the best');
 });
 
+test('So Close counts in Daily Flights too: tying today\'s daily best', () => {
+  const s = P.defaultSave();
+  P.applyRun(s, runOf({ score: 300, passed: 260 })); // personal best far away
+  P.applyRun(s, runOf({ score: 14, mode: 'daily', date: '2026-11-28', flapTicks: [1] }));
+  const tie = P.applyRun(s, runOf({ score: 14, mode: 'daily', date: '2026-11-28' }));
+  assert.equal(tie.soClose, true);
+  assert.ok(tie.achievements.some((a) => a.id === 'soclose'));
+  const t = P.defaultSave();
+  P.applyRun(t, runOf({ score: 300, passed: 260 }));
+  P.applyRun(t, runOf({ score: 14, mode: 'daily', date: '2026-11-27', flapTicks: [1] }));
+  assert.equal(P.applyRun(t, runOf({ score: 14, mode: 'daily', date: '2026-11-28' })).soClose, false, "yesterday's daily best doesn't count");
+  assert.equal(P.applyRun(t, runOf({ score: 14, mode: 'classic' })).soClose, false, 'a classic flight is judged on the personal best');
+  P.applyRun(t, runOf({ score: 3, mode: 'daily', date: '2026-11-29', flapTicks: [1] }));
+  assert.equal(P.applyRun(t, runOf({ score: 3, mode: 'daily', date: '2026-11-29' })).soClose, false, 'tiny daily bests do not count');
+  // and a Daily Flight one short of an unlock still counts, as before
+  const u = P.defaultSave();
+  assert.equal(P.applyRun(u, runOf({ score: 49, mode: 'daily', date: '2026-11-28' })).soClose, true);
+});
+
 test('quips cover every outcome', () => {
   const s = P.defaultSave();
   const cases = [runOf({ flaps: 0 }), runOf({ deathCause: 'pipe-top' }), runOf({ deathCause: 'pipe-bottom', character: 'legend' }), runOf({ score: 49 })];
