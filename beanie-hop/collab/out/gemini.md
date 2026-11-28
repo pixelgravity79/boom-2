@@ -96,9 +96,9 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Characters:** three characters bought with corn: Beanie, Red Tee (his real messy hair and cowlick) and Pom-Pom (teal pom-pom beanie). They're all white chickens; each one's face, hat or hair is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Round 3D heads:** `src/render/head.js` builds an egg-shaped head and moulds the photo's face cut-out (`*_head_cutout.webp`, with soft transparent edges) around its front. The face is lifted by the face detector's per-point depth (`tools/make_face.py` writes it into `*_face_meta.json`), so noses, brows and cheeks stand out and catch the light. The dog has a round head with its snout standing out.
-- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`cover.edge` in the face meta). `cover()` in `src/render/head.js`, style `knit`, shapes it round the head: a soft dome a little taller than the head (the striped one slouches back), a thick folded cuff with a ledge, knit stitch bumps, and a brim that follows the real one. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
+- **Real beanies:** `tools/make_face.py` unwraps each real hat from the photo, crown to brim, into its own knit texture (`hat_knit.webp`; it reads either side of any logo and below the pom-pom), and finds where its brim meets the forehead (`cover.edge` in the face meta). `cover()` in `src/render/head.js`, style `knit`, puts it on the way people really wear one. It hugs the head and is pulled down to the brow in front (following the real brim), over the ears (bulging a little where they are) and down to the nape. It has some slack at the crown (the striped one slouches back), a folded cuff of even height all the way round with a ledge where it turns up, and knit stitch bumps. The photo's own hat front (logo, pattern) sits on the knit and fades into it at the sides. Pom-Pom's pom-pom is a fluffy ball of red and white yarn strands.
 - **Real hair:** for people without a hat, `tools/make_face.py` builds a hair texture from many small patches of their real hair, blended (`hair_wrap.webp`, with uneven strand tips in its alpha). It keeps the photo's own colours and matches the hair's overall brightness. `cover()` in `src/render/head.js`, style `hair`, shapes it with some volume and messiness, meets the forehead along the real hairline, and keeps the photo's own fringe or parting on the front. Red Tee's is cut above the ears, with sideburns and a few stray cowlick strands. Curls' falls past her shoulders, fuller toward the ends, with curly locks (`ringlets()`) in her hair's colours.
-- **Real heads:** every head is their own skin colour (sampled from the photo) with ears. Darker photos get a little extra light so every face reads equally well.
+- **Real heads:** heads have human proportions (narrower than they are deep, with the face filling the front) and are their own skin colour (sampled from the photo), with ears. Darker photos get a little extra light so every face reads equally well.
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.1 MB.
@@ -106,7 +106,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
   - `tests/progress.test.js`: 18 shop, achievement and save tests.
   - `tests/render.test.js`: 9 tests, including:
     - every face sits on its round head;
-    - each beanie hugs the head and stops at the real brim above the eyes;
+    - each beanie hugs the head, comes down over the ears and to the nape, and stops at the real brim above the eyes;
     - short hair is cut above the ears;
     - long curls fall past the head but never in front of the face.
   - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
@@ -163,7 +163,7 @@ import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 from scipy import ndimage as ndi
 
-FRONT_W, FRONT_H = 512, 624   # head front texture; aspect matches the head box (0.64 x 0.78)
+FRONT_W, FRONT_H = 432, 624   # face cut-out; aspect matches the round head's front (0.58 wide x 0.84 tall)
 SIDE = 256
 
 
@@ -454,7 +454,7 @@ def main():
         to_img(hw[..., :3], hw[..., 3]).save(out('hair_wrap.webp'), quality=90, method=6)
 
     # portrait cut-out for the UI
-    pb = (box[0] - int(ww * 0.06), box[1] - int(hh * 0.18), box[2] + int(ww * 0.06), box[3] + int(hh * 0.02))
+    pb = (box[0] - int(ww * 0.22), box[1] - int(hh * 0.18), box[2] + int(ww * 0.22), box[3] + int(hh * 0.02))
     pc = to_img(graded).crop(pb)
     pm = Image.fromarray((keep * 255).astype(np.uint8)).crop(pb).filter(ImageFilter.GaussianBlur(3))
     pc.putalpha(pm)
@@ -780,7 +780,7 @@ import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
 import { roundHead, cover, ringlets } from './head.js';
 
-const HEAD_A = 0.36, HEAD_B = 0.42, HEAD_C = 0.33;   // round head: half width, half height, half depth
+const HEAD_A = 0.29, HEAD_B = 0.42, HEAD_C = 0.37;   // round head: half width, half height, half depth (a real head is deeper than wide)
 const SCALE = 1.1;
 export const RELIEF = 0.3;   // how far faces stand out from the round head: share of the measured depth
 const BODY_W = 0.56, BODY_H = 0.6, BODY_D = 0.52, BODY_Z = -0.05;
@@ -857,7 +857,8 @@ export class Chicken {
   /**
    * char: { id, tex: { cutout, knit (beanie) or hair } (THREE.Textures), meta (face_meta.json),
    *         look: { cover: 'knit' | 'hair', back / side (how far down the head it comes at the back / over the ears),
- *                 cuff (share of a beanie that is folded cuff), slouch, thick, lift, mess, flare, curls (ringlets),
+ *                 cuff (share of the beanie's yarn texture that is cuff), cuffAng (cuff height), slouch, thick, lift,
+ *                 mess, flare, hang, curls (ringlets),
  *                 topper: 'pom' | 'cowlick', pomColors } }
    */
   constructor(char) {
@@ -932,9 +933,9 @@ export class Chicken {
     this.head.add(H.group);
     this.faceMat = H.faceMat;
     this.face = H.face;
-    // ears, halfway between the eyes and the nose (under a beanie's cuff, or hidden in long hair)
-    if (!look.curls && meta && meta.eyeL) {
-      const v = (meta.eyeL[1] + meta.nose[1]) / 2 + (knit ? 0.06 : 0);
+    // ears, halfway between the eyes and the nose (a beanie is pulled down over them; long hair hides them)
+    if (!look.curls && !knit && meta && meta.eyeL) {
+      const v = (meta.eyeL[1] + meta.nose[1]) / 2;
       const earMat = lambert({ color: srgb(skin).multiplyScalar(0.93), emissive: srgb(skin), emissiveIntensity: glow * 0.85 });
       for (const sgn of [-1, 1]) {
         const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), earMat);
@@ -948,8 +949,8 @@ export class Chicken {
     const edge = meta && meta.cover && meta.cover.edge;
     if (knit || hair) {   // their real beanie or hair, made from the photo, meeting the forehead where the real one does
       const C = cover({ style: knit ? 'knit' : 'hair', a: A, b: B, c: Cc, edge, tex: knit ? tex.knit : tex.hair, cutout: tex.cutout, emissive: glow,
-        cuff: look.cuff || 0.34, backFrac, sideFrac: look.side || null, slouch: look.slouch || 0,
-        thick: look.thick || 0.02, lift: look.lift ?? (look.slouch ? 0.07 : 0.045), mess: look.mess || 0, flare: look.flare || 0, hang: look.hang || 0 });
+        cuff: look.cuff || 0.34, cuffAng: look.cuffAng || 0.48, backFrac, sideFrac: look.side || null, slouch: look.slouch || 0,
+        thick: look.thick || (knit ? 0.014 : 0.02), lift: look.lift ?? 0.04, mess: look.mess || 0, flare: look.flare || 0, hang: look.hang || 0 });
       C.group.position.y = B;
       this.head.add(C.group);
       this.hat = C.mesh;
@@ -1202,7 +1203,10 @@ const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1
 /**
  * What covers the head, shaped round it (the head's centre is the origin). style 'knit', a real beanie:
  *  - a soft dome a little taller than the head, slouching back if asked;
- *  - a thick folded cuff with a ledge where it turns up, and a rounded lower edge resting on the head;
+ *  - pulled down the way people really wear one: to the brow in front, over the ears (bulging a little where
+ *    they are) and down to the nape at the back, hugging the head;
+ *  - a folded cuff of even height all the way round (cuffAng, as an angle down the head), with a ledge where it
+ *    turns up and a rounded lower edge resting on the head; cuff: the share of the yarn texture that is cuff;
  *  - knit stitch bumps.
  * style 'hair': a layer of hair with some volume (mess: clumps; flare: fuller toward the ends at the sides and
  * back) whose lower edge is cut into strand tips by its texture's alpha, and which can be cut higher over the
@@ -1213,8 +1217,9 @@ const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1
  * stays exactly where it really is.
  * Returns { group, mesh, crownY, edgeTheta(phi) }.
  */
-export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, sideFrac = null, cuff = 0.34, thick = 0.02,
-  cuffThick = 0.05, lift = 0.05, slouch = 0, mess = 0, flare = 0, hang = 0, tex = null, cutout = null, emissive = 0.24 }) {
+export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, sideFrac = null, cuff = 0.34, cuffAng = 0.48,
+  thick = 0.014, cuffThick = 0.044, earBulge = 0.014, lift = 0.05, slouch = 0, mess = 0, flare = 0, hang = 0, tex = null,
+  cutout = null, emissive = 0.24 }) {
   const hair = style === 'hair';
   if (hair) cuff = 0;
   const thetaBack = (phi) => {
@@ -1236,8 +1241,7 @@ export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, s
     const w = 1 - smooth(0.6, 1.25, Math.abs(phi));
     return thetaBack(phi) + ((lo + hi) / 2 - thetaBack(phi)) * w;
   };
-  const sc = 1 - cuff;
-  const T = (s, phi, round = 1) => {   // how far the knit / hair stands off the head
+  const T = (s, phi, round = 1, sc = 1 - cuff) => {   // how far the knit / hair stands off the head
     let t;
     if (hair) {
       const end = Math.min(1, (1 - s) / 0.08), sides = 1 - Math.max(0, Math.cos(phi));
@@ -1246,30 +1250,33 @@ export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, s
     } else if (s < sc - 0.004) t = thick;
     else if (s < sc + 0.02) t = thick + (cuffThick * 0.82 - thick) * Math.sin(((s - sc + 0.004) / 0.024) * Math.PI / 2);   // the fold
     else {
-      const w = (s - sc) / cuff, end = Math.min(1, (1 - s) / 0.05);
-      t = cuffThick * (0.82 + 0.18 * Math.sin(Math.PI * w)) * Math.sqrt(1 - (1 - end) ** 2);
+      const w = (s - sc) / (1 - sc), end = Math.min(1, (1 - s) / 0.05);
+      t = cuffThick * (0.9 + 0.1 * Math.sin(Math.PI * w)) * Math.sqrt(1 - (1 - end) ** 2);
     }
+    if (!hair) t += earBulge * Math.exp(-(((Math.abs(phi) - 1.62) / 0.3) ** 2)) * smooth(sc - 0.15, sc + 0.05, s) * smooth(1, 0.9, s);
     t += lift * Math.max(0, 1 - s / 0.45) ** 2;                              // a little room at the crown
     t += 0.005 * Math.sin(6 * phi + 9 * s) * Math.sin(Math.PI * s);          // soft fabric unevenness
     return Math.max(0.006, t);
   };
   // rows from the crown (r = 0) to the brim / the ends of the hair (r = 1), packed tighter at the fold and the
   // rounded lower edge. Long hair: the first rH of the rows cover the head (s = r / rH), the rest hang below it.
-  const rH = hang > 0 ? 0.72 : 1;
+  // A beanie's rows: the first rF of them run from the crown to the fold, the rest down the cuff, so the yarn
+  // texture's cuff lands on the cuff whatever its height down the head at that point.
+  const rH = hang > 0 ? 0.72 : 1, rF = 1 - cuff;
   const S = new Set();
   for (let i = 0; i <= 40; i++) S.add(+(i / 40).toFixed(4));
-  for (const x of hair ? [0.95, 0.97, 0.985, 0.995] : [sc - 0.004, sc + 0.002, sc + 0.008, sc + 0.014, sc + 0.02, 0.97, 0.985, 0.995]) S.add(+(x * rH).toFixed(4));
+  for (const x of hair ? [0.95, 0.97, 0.985, 0.995] : [rF - 0.004, rF + 0.002, rF + 0.008, rF + 0.014, rF + 0.02, 0.97, 0.985, 0.995]) S.add(+(x * rH).toFixed(4));
   S.add(rH);
   if (hang > 0) for (let i = 1; i <= 14; i++) S.add(+(rH + (1 - rH) * (i / 14)).toFixed(4));
   const rows = [...S].sort((p, q) => p - q);
   const NP = 96;
   const pos = [], uv = [], photoUv = [], alpha = [], idx = [];
   const n = new THREE.Vector3(), out = new THREE.Vector3();
-  const headPoint = (s, phi, te, round, target) => {
+  const headPoint = (s, phi, te, round, target, sc) => {
     const th = Math.max(1e-3, s * te);
     const x0 = a * Math.sin(th) * Math.sin(phi), y0 = b * Math.cos(th), z0 = c * Math.sin(th) * Math.cos(phi);
     n.set(x0 / (a * a), y0 / (b * b), z0 / (c * c)).normalize();
-    const k = Math.max(0, 1 - s / 0.6) ** 2, t = T(Math.min(1, s), phi, round);
+    const k = Math.max(0, 1 - s / 0.6) ** 2, t = T(Math.min(1, s), phi, round, sc);
     target.set(x0 + n.x * t, y0 + n.y * t - slouch * 0.3 * k, z0 + n.z * t - slouch * k);
     return target;
   };
@@ -1279,11 +1286,12 @@ export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, s
     const te = edgeTheta(phi);
     const h = hang * smooth(0.5, 1.45, Math.abs(phi));      // long hair falls at the sides and back, not over the face
     const round = 1 - smooth(0.02, 0.12, h);                // where it falls, it doesn't tuck in at the head's edge
+    const sc = hair ? 1 : Math.min(0.85, Math.max(0.3, 1 - cuffAng / te));   // where this column's cuff turns up
     let endPoint = null;
     for (const r of rows) {
       if (r <= rH + 1e-6) {
-        const s = r / rH;
-        headPoint(s, phi, te, round, p);
+        const u = r / rH, s = hair ? u : u < rF ? (u / rF) * sc : sc + ((u - rF) / cuff) * (1 - sc);
+        headPoint(s, phi, te, round, p, sc);
         if (r >= rH - 1e-6) endPoint = p.clone();
       } else {
         const q = (r - rH) / (1 - rH);

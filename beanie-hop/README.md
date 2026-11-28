@@ -6,8 +6,8 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
 
-**Real 3D heads:** no boxes. Every character, and the dog, has a smooth round head. Each person's head is their own skin colour, with ears. Their face from the photo is moulded around its front and stands out by the photo's own depth (nose, brow and cheeks).
-- **Beanies** are knitted from each real hat's own yarn colours and stripes, with a folded cuff, and keep the real hat's front (logo and all).
+**Real 3D heads:** no boxes. Every character, and the dog, has a smooth round head. Each person's head has human proportions and is their own skin colour, with ears. Their face from the photo is moulded around its front and stands out by the photo's own depth (nose, brow and cheeks).
+- **Beanies** are knitted from each real hat's own yarn colours and stripes, and keep the real hat's front (logo and all). They're worn the way people really wear them: snug, pulled down to the brow and over the ears, with a folded cuff.
 - **Hair** is made from patches of their real hair and meets the forehead along the real hairline. Short hair is cut above the ears; long curly hair falls past the shoulders in curly locks.
 
 **Characters and achievements:**

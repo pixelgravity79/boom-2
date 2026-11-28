@@ -80,7 +80,7 @@ test('every face is moulded onto the round head: never behind it, flush at the e
 });
 const byFile = Object.fromEntries(metas);
 const knitMetas = [['face_meta.json', byFile['face_meta.json']], ['pompom_face_meta.json', byFile['pompom_face_meta.json']]];
-const a = 0.36, b = 0.42, c = 0.33;
+const a = 0.29, b = 0.42, c = 0.37;   // the round head's size in chicken.js
 const eyeLine = (m) => (0.5 - Math.min(m.eyeL[1], m.eyeR[1])) * 2 * b;
 test('every character knows their skin colour and where their hat or hair meets the forehead', () => {
   for (const [f, m] of metas) {
@@ -105,11 +105,20 @@ const checkCover = (f, m, mesh, { allowBelow = false } = {}) => {
   assert(back, f + ': should come down the back of the head');
   assert(below === allowBelow, f + (allowBelow ? ': long hair should fall below the head' : ': should not hang below the head'));
 };
-test('a beanie hugs the head, covers the crown and back, and stops at the real brim above the eyes', () => {
+test('a beanie is worn like a real one: hugging the head, down over the ears and to the nape, stopping at the real brim above the eyes', () => {
   for (const [f, m] of knitMetas) {
-    for (const [cuff, slouch] of [[0.3, 0.05], [0.42, 0]]) {
-      const hat = cover({ style: 'knit', a, b, c, edge: m.cover.edge, cuff, slouch, cutout: new THREE.Texture() });
+    for (const [cuff, slouch, lift] of [[0.3, 0.06, 0.035], [0.42, 0, 0.06]]) {
+      const hat = cover({ style: 'knit', a, b, c, edge: m.cover.edge, cuff, cuffAng: 0.5, backFrac: 0.72, sideFrac: 0.66, slouch, lift, cutout: new THREE.Texture() });
       checkCover(f, m, hat.mesh);
+      // worn the way people wear one: down over the ears at the sides (where the ears would be) and to the nape
+      const P = hat.mesh.geometry.attributes.position, earY = (0.5 - (m.eyeL[1] + m.nose[1]) / 2) * 2 * b;
+      let overEars = false, nape = false;
+      for (let i = 0; i < P.count; i++) {
+        if (Math.abs(P.getX(i)) > a * 0.9 && Math.abs(P.getZ(i)) < 0.08 && P.getY(i) < earY - 0.04) overEars = true;
+        if (P.getZ(i) < -c * 0.8 && P.getY(i) < -0.12) nape = true;
+      }
+      assert(overEars, f + ': the beanie should come down over the ears');
+      assert(nape, f + ': the beanie should come down to the nape');
       assert(hat.crownY > b + 0.02 && hat.crownY < b + 0.15, f + ': the crown should sit a little above the head: ' + hat.crownY.toFixed(3));
       const front = hat.group.children[1];
       assert(front && front.geometry.attributes.position.count > 100, f + ': the photo of the hat front should be on the knit');
@@ -124,7 +133,7 @@ test('short hair stays above the eyes and is cut above the ears; long curly hair
   checkCover('redtee', rt, short.mesh);
   const P = short.mesh.geometry.attributes.position, earY = (0.5 - (rt.eyeL[1] + rt.nose[1]) / 2) * 2 * b;
   for (let i = 0; i < P.count; i++) {
-    if (Math.abs(P.getX(i)) > 0.3 && Math.abs(P.getZ(i) + 0.03) < 0.04) assert(P.getY(i) > earY, 'the hair covers the ear');   // the ear sits at z = -0.03 (chicken.js); sideburns in front of it are fine
+    if (Math.abs(P.getX(i)) > a * 0.95 && Math.abs(P.getZ(i) + 0.03) < 0.04) assert(P.getY(i) > earY, 'the hair covers the ear');   // the ear sits at z = -0.03 (chicken.js); sideburns in front of it are fine
   }
   const long = cover({ style: 'hair', a, b, c, edge: cu.cover.edge, backFrac: 0.8, thick: 0.065, mess: 0.04, flare: 0.12, hang: 0.38 });
   checkCover('curls', cu, long.mesh, { allowBelow: true });

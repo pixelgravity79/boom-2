@@ -22,7 +22,7 @@ export const LOOKS = {
   beanie: {
     files: { cutout: beanieCutout, knit: beanieKnit },
     portrait: beaniePortrait, meta: beanieMeta,
-    look: { cover: 'knit', cuff: 0.3, slouch: 0.05 },
+    look: { cover: 'knit', cuff: 0.3, cuffAng: 0.5, back: 0.72, side: 0.66, lift: 0.035, slouch: 0.06 },
   },
   redtee: {
     files: { cutout: redteeCutout, hair: redteeHair },
@@ -32,7 +32,7 @@ export const LOOKS = {
   pompom: {
     files: { cutout: pompomCutout, knit: pompomKnit },
     portrait: pompomPortrait, meta: pompomMeta,
-    look: { cover: 'knit', cuff: 0.42, topper: 'pom', pomColors: [0xd9303c, 0xf4f1ec] },
+    look: { cover: 'knit', cuff: 0.42, cuffAng: 0.52, back: 0.72, side: 0.66, lift: 0.06, topper: 'pom', pomColors: [0xd9303c, 0xf4f1ec] },
   },
   curls: {
     files: { cutout: curlsCutout, hair: curlsHair },

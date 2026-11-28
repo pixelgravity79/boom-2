@@ -10,7 +10,7 @@ import { springStep } from './spring.js';
 import { VoxelBuilder, NO_BOTTOM } from './voxel.js';
 import { roundHead, cover, ringlets } from './head.js';
 
-const HEAD_A = 0.36, HEAD_B = 0.42, HEAD_C = 0.33;   // round head: half width, half height, half depth
+const HEAD_A = 0.29, HEAD_B = 0.42, HEAD_C = 0.37;   // round head: half width, half height, half depth (a real head is deeper than wide)
 const SCALE = 1.1;
 export const RELIEF = 0.3;   // how far faces stand out from the round head: share of the measured depth
 const BODY_W = 0.56, BODY_H = 0.6, BODY_D = 0.52, BODY_Z = -0.05;
@@ -87,7 +87,8 @@ export class Chicken {
   /**
    * char: { id, tex: { cutout, knit (beanie) or hair } (THREE.Textures), meta (face_meta.json),
    *         look: { cover: 'knit' | 'hair', back / side (how far down the head it comes at the back / over the ears),
- *                 cuff (share of a beanie that is folded cuff), slouch, thick, lift, mess, flare, curls (ringlets),
+ *                 cuff (share of the beanie's yarn texture that is cuff), cuffAng (cuff height), slouch, thick, lift,
+ *                 mess, flare, hang, curls (ringlets),
  *                 topper: 'pom' | 'cowlick', pomColors } }
    */
   constructor(char) {
@@ -162,9 +163,9 @@ export class Chicken {
     this.head.add(H.group);
     this.faceMat = H.faceMat;
     this.face = H.face;
-    // ears, halfway between the eyes and the nose (under a beanie's cuff, or hidden in long hair)
-    if (!look.curls && meta && meta.eyeL) {
-      const v = (meta.eyeL[1] + meta.nose[1]) / 2 + (knit ? 0.06 : 0);
+    // ears, halfway between the eyes and the nose (a beanie is pulled down over them; long hair hides them)
+    if (!look.curls && !knit && meta && meta.eyeL) {
+      const v = (meta.eyeL[1] + meta.nose[1]) / 2;
       const earMat = lambert({ color: srgb(skin).multiplyScalar(0.93), emissive: srgb(skin), emissiveIntensity: glow * 0.85 });
       for (const sgn of [-1, 1]) {
         const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), earMat);
@@ -178,8 +179,8 @@ export class Chicken {
     const edge = meta && meta.cover && meta.cover.edge;
     if (knit || hair) {   // their real beanie or hair, made from the photo, meeting the forehead where the real one does
       const C = cover({ style: knit ? 'knit' : 'hair', a: A, b: B, c: Cc, edge, tex: knit ? tex.knit : tex.hair, cutout: tex.cutout, emissive: glow,
-        cuff: look.cuff || 0.34, backFrac, sideFrac: look.side || null, slouch: look.slouch || 0,
-        thick: look.thick || 0.02, lift: look.lift ?? (look.slouch ? 0.07 : 0.045), mess: look.mess || 0, flare: look.flare || 0, hang: look.hang || 0 });
+        cuff: look.cuff || 0.34, cuffAng: look.cuffAng || 0.48, backFrac, sideFrac: look.side || null, slouch: look.slouch || 0,
+        thick: look.thick || (knit ? 0.014 : 0.02), lift: look.lift ?? 0.04, mess: look.mess || 0, flare: look.flare || 0, hang: look.hang || 0 });
       C.group.position.y = B;
       this.head.add(C.group);
       this.hat = C.mesh;

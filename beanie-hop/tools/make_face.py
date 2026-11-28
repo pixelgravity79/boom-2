@@ -30,7 +30,7 @@ import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 from scipy import ndimage as ndi
 
-FRONT_W, FRONT_H = 512, 624   # head front texture; aspect matches the head box (0.64 x 0.78)
+FRONT_W, FRONT_H = 432, 624   # face cut-out; aspect matches the round head's front (0.58 wide x 0.84 tall)
 SIDE = 256
 
 
@@ -321,7 +321,7 @@ def main():
         to_img(hw[..., :3], hw[..., 3]).save(out('hair_wrap.webp'), quality=90, method=6)
 
     # portrait cut-out for the UI
-    pb = (box[0] - int(ww * 0.06), box[1] - int(hh * 0.18), box[2] + int(ww * 0.06), box[3] + int(hh * 0.02))
+    pb = (box[0] - int(ww * 0.22), box[1] - int(hh * 0.18), box[2] + int(ww * 0.22), box[3] + int(hh * 0.02))
     pc = to_img(graded).crop(pb)
     pm = Image.fromarray((keep * 255).astype(np.uint8)).crop(pb).filter(ImageFilter.GaussianBlur(3))
     pc.putalpha(pm)

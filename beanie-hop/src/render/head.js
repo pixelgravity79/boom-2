@@ -110,7 +110,10 @@ const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1
 /**
  * What covers the head, shaped round it (the head's centre is the origin). style 'knit', a real beanie:
  *  - a soft dome a little taller than the head, slouching back if asked;
- *  - a thick folded cuff with a ledge where it turns up, and a rounded lower edge resting on the head;
+ *  - pulled down the way people really wear one: to the brow in front, over the ears (bulging a little where
+ *    they are) and down to the nape at the back, hugging the head;
+ *  - a folded cuff of even height all the way round (cuffAng, as an angle down the head), with a ledge where it
+ *    turns up and a rounded lower edge resting on the head; cuff: the share of the yarn texture that is cuff;
  *  - knit stitch bumps.
  * style 'hair': a layer of hair with some volume (mess: clumps; flare: fuller toward the ends at the sides and
  * back) whose lower edge is cut into strand tips by its texture's alpha, and which can be cut higher over the
@@ -121,8 +124,9 @@ const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1
  * stays exactly where it really is.
  * Returns { group, mesh, crownY, edgeTheta(phi) }.
  */
-export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, sideFrac = null, cuff = 0.34, thick = 0.02,
-  cuffThick = 0.05, lift = 0.05, slouch = 0, mess = 0, flare = 0, hang = 0, tex = null, cutout = null, emissive = 0.24 }) {
+export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, sideFrac = null, cuff = 0.34, cuffAng = 0.48,
+  thick = 0.014, cuffThick = 0.044, earBulge = 0.014, lift = 0.05, slouch = 0, mess = 0, flare = 0, hang = 0, tex = null,
+  cutout = null, emissive = 0.24 }) {
   const hair = style === 'hair';
   if (hair) cuff = 0;
   const thetaBack = (phi) => {
@@ -144,8 +148,7 @@ export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, s
     const w = 1 - smooth(0.6, 1.25, Math.abs(phi));
     return thetaBack(phi) + ((lo + hi) / 2 - thetaBack(phi)) * w;
   };
-  const sc = 1 - cuff;
-  const T = (s, phi, round = 1) => {   // how far the knit / hair stands off the head
+  const T = (s, phi, round = 1, sc = 1 - cuff) => {   // how far the knit / hair stands off the head
     let t;
     if (hair) {
       const end = Math.min(1, (1 - s) / 0.08), sides = 1 - Math.max(0, Math.cos(phi));
@@ -154,30 +157,33 @@ export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, s
     } else if (s < sc - 0.004) t = thick;
     else if (s < sc + 0.02) t = thick + (cuffThick * 0.82 - thick) * Math.sin(((s - sc + 0.004) / 0.024) * Math.PI / 2);   // the fold
     else {
-      const w = (s - sc) / cuff, end = Math.min(1, (1 - s) / 0.05);
-      t = cuffThick * (0.82 + 0.18 * Math.sin(Math.PI * w)) * Math.sqrt(1 - (1 - end) ** 2);
+      const w = (s - sc) / (1 - sc), end = Math.min(1, (1 - s) / 0.05);
+      t = cuffThick * (0.9 + 0.1 * Math.sin(Math.PI * w)) * Math.sqrt(1 - (1 - end) ** 2);
     }
+    if (!hair) t += earBulge * Math.exp(-(((Math.abs(phi) - 1.62) / 0.3) ** 2)) * smooth(sc - 0.15, sc + 0.05, s) * smooth(1, 0.9, s);
     t += lift * Math.max(0, 1 - s / 0.45) ** 2;                              // a little room at the crown
     t += 0.005 * Math.sin(6 * phi + 9 * s) * Math.sin(Math.PI * s);          // soft fabric unevenness
     return Math.max(0.006, t);
   };
   // rows from the crown (r = 0) to the brim / the ends of the hair (r = 1), packed tighter at the fold and the
   // rounded lower edge. Long hair: the first rH of the rows cover the head (s = r / rH), the rest hang below it.
-  const rH = hang > 0 ? 0.72 : 1;
+  // A beanie's rows: the first rF of them run from the crown to the fold, the rest down the cuff, so the yarn
+  // texture's cuff lands on the cuff whatever its height down the head at that point.
+  const rH = hang > 0 ? 0.72 : 1, rF = 1 - cuff;
   const S = new Set();
   for (let i = 0; i <= 40; i++) S.add(+(i / 40).toFixed(4));
-  for (const x of hair ? [0.95, 0.97, 0.985, 0.995] : [sc - 0.004, sc + 0.002, sc + 0.008, sc + 0.014, sc + 0.02, 0.97, 0.985, 0.995]) S.add(+(x * rH).toFixed(4));
+  for (const x of hair ? [0.95, 0.97, 0.985, 0.995] : [rF - 0.004, rF + 0.002, rF + 0.008, rF + 0.014, rF + 0.02, 0.97, 0.985, 0.995]) S.add(+(x * rH).toFixed(4));
   S.add(rH);
   if (hang > 0) for (let i = 1; i <= 14; i++) S.add(+(rH + (1 - rH) * (i / 14)).toFixed(4));
   const rows = [...S].sort((p, q) => p - q);
   const NP = 96;
   const pos = [], uv = [], photoUv = [], alpha = [], idx = [];
   const n = new THREE.Vector3(), out = new THREE.Vector3();
-  const headPoint = (s, phi, te, round, target) => {
+  const headPoint = (s, phi, te, round, target, sc) => {
     const th = Math.max(1e-3, s * te);
     const x0 = a * Math.sin(th) * Math.sin(phi), y0 = b * Math.cos(th), z0 = c * Math.sin(th) * Math.cos(phi);
     n.set(x0 / (a * a), y0 / (b * b), z0 / (c * c)).normalize();
-    const k = Math.max(0, 1 - s / 0.6) ** 2, t = T(Math.min(1, s), phi, round);
+    const k = Math.max(0, 1 - s / 0.6) ** 2, t = T(Math.min(1, s), phi, round, sc);
     target.set(x0 + n.x * t, y0 + n.y * t - slouch * 0.3 * k, z0 + n.z * t - slouch * k);
     return target;
   };
@@ -187,11 +193,12 @@ export function cover({ style = 'knit', a, b, c, edge = null, backFrac = 0.56, s
     const te = edgeTheta(phi);
     const h = hang * smooth(0.5, 1.45, Math.abs(phi));      // long hair falls at the sides and back, not over the face
     const round = 1 - smooth(0.02, 0.12, h);                // where it falls, it doesn't tuck in at the head's edge
+    const sc = hair ? 1 : Math.min(0.85, Math.max(0.3, 1 - cuffAng / te));   // where this column's cuff turns up
     let endPoint = null;
     for (const r of rows) {
       if (r <= rH + 1e-6) {
-        const s = r / rH;
-        headPoint(s, phi, te, round, p);
+        const u = r / rH, s = hair ? u : u < rF ? (u / rF) * sc : sc + ((u - rF) / cuff) * (1 - sc);
+        headPoint(s, phi, te, round, p, sc);
         if (r >= rH - 1e-6) endPoint = p.clone();
       } else {
         const q = (r - rH) / (1 - rH);
