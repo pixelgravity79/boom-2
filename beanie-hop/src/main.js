@@ -12,6 +12,9 @@ import { UI } from './ui.js';
 import * as store from './storage.js';
 import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize, unlockSecrets } from './progress.js';
 import { LOOKS } from './characters.js';
+import { LiveRace } from './versus/live.js';
+import { courseCode, challengeCode, parseChallenge, newCourseSeed, raceCode, cleanNick } from './versus/codes.js';
+import { Ghosts } from './render/ghosts.js';
 import dogPortrait from '../assets/dog_portrait.webp';
 import dogPhoto from '../assets/dog_head_photo.webp';
 
@@ -62,17 +65,52 @@ async function start(hot = {}) {
   let run = newRun(), runStartT = 0, runUnlocked = [], lastBark = 0;
   const trainActive = new Map();
 
+  // ---- versus: challenge codes (work anywhere) and live races (the artifact's room capability)
+  let vs = null;            // null | { kind: 'challenge', seed, target, best } | { kind: 'live', seed, raceId, outAt }
+  let live = null, liveView = null, roomApi = null, liveState = 'checking', countdown = 0, lastReport = 0;
+  const NICK_KEY = 'beanie-hop:nick';
+  let nick = '';
+  try { nick = cleanNick(localStorage.getItem(NICK_KEY) || ''); } catch { /* storage blocked */ }
+  const setNick = (n) => { nick = cleanNick(n); try { localStorage.setItem(NICK_KEY, nick); } catch { /* storage blocked */ } };
+  const myNick = () => nick || characterInfo(save.selected).name;
+  (async () => {   // live races need the room capability (on claude.ai); this never blocks the game
+    try { roomApi = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('room') : null; } catch { roomApi = null; }
+    liveState = roomApi ? 'ready' : 'off';
+    if (mode === 'versus') openVersus();
+  })();
+
   const ui = new UI({
     click: () => { sound.unlock(); sound.click(); },
     pause: () => pause(),
     resume: () => resume(),
-    restart: () => newGame(true),
-    home: () => { newGame(false); },
+    restart: () => {
+      if (vs && vs.kind === 'live') { if (live && live.isHost) startNextRace(); return; }
+      newGame(true, vs && vs.kind === 'challenge' ? vs.seed : undefined);
+    },
+    home: () => { if (vs && vs.kind === 'live') { leaveRace(); return; } vs = null; newGame(false); },
     toggleSfx: () => { save.sfx = !save.sfx; sound.setSfx(save.sfx); store.save(save); ui.setToggles(save.sfx, save.music); },
     toggleMusic: () => { save.music = !save.music; sound.setMusic(save.music); store.save(save); ui.setToggles(save.sfx, save.music); },
     openShop: () => { mode = 'shop'; ui.shop(save, chars); },
     openTrophies: () => { mode = 'trophies'; ui.trophies(save, ACHIEVEMENTS); },
-    closeOverlay: () => { mode = 'title'; ui.title(save, ACHIEVEMENTS.length); },
+    closeOverlay: () => { if (mode === 'versus') setNick(ui.nick()); mode = 'title'; ui.title(save, ACHIEVEMENTS.length); },
+    openVersus: () => openVersus(),
+    newCourse: (n) => { setNick(n); vs = { kind: 'challenge', seed: newCourseSeed(), target: null, best: 0 }; newGame(true, vs.seed); },
+    playCode: (text, n) => {
+      setNick(n);
+      const c = parseChallenge(text);
+      if (!c) { ui.codeError(true); return; }
+      vs = { kind: 'challenge', seed: c.seed, target: c.score, best: 0 };
+      newGame(true, c.seed);
+    },
+    createRace: (n) => { setNick(n); enterRace(raceCode(), true); },
+    joinRace: (text, n) => {
+      setNick(n);
+      const c = parseChallenge(String(text).split('-')[0]);
+      if (!c) { ui.liveMessage('Race codes are 5 letters and numbers, like K7Q2M.'); return; }
+      enterRace(c.code, false);
+    },
+    startRace: () => startNextRace(),
+    leaveRace: () => leaveRace(),
     buy: (id) => {
       if (!buy(save, id)) return;
       wear(id);
@@ -107,16 +145,89 @@ async function start(hot = {}) {
     if (list.length) store.save(save);
   }
 
-  function newGame(play) {
-    game = new Game(params.has('seed') ? +params.get('seed') : randomSeed());
+  function newGame(play, seed) {
+    game = new Game(seed !== undefined ? seed : params.has('seed') ? +params.get('seed') : randomSeed());
     renderer.reset(game);
     acc = 0; newBestShown = false; runStartBest = save.best; overTimer = 0;
     run = newRun(); runUnlocked = [];
     trainActive.clear();
     sound.setBell(false);
     ui.danger(false);
-    if (play) beginPlay();
+    if (renderer.ghosts) renderer.ghosts.clear();
+    ui.raceBoard(null);
+    ui.vsChip(!vs ? '' : vs.kind === 'challenge' ? 'COURSE ' + courseCode(vs.seed) + (vs.target !== null ? ' \u00b7 BEAT ' + vs.target : '') : 'RACE ' + (live ? live.code : ''));
+    if (play === 'countdown') { mode = 'countdown'; countdown = 3; ui.show('countdown'); ui.hud(0, save.best, 0); }
+    else if (play) beginPlay();
     else { mode = 'title'; ui.title(save, ACHIEVEMENTS.length); }
+  }
+
+  // ---- versus -------------------------------------------------------------------------------------------
+  function openVersus(msg) {
+    mode = 'versus';
+    ui.versus({ nick: myNick(), live: liveState, liveMsg: msg || (liveState === 'off'
+      ? "Live races work when this game is open on claude.ai and your friends have been invited to it (Share, then add them). Here, use a challenge code instead." : '') });
+  }
+
+  async function enterRace(code, host) {
+    if (!roomApi) { openVersus(); return; }
+    if (!renderer.ghosts) renderer.ghosts = new Ghosts(renderer.scene, chars, document.getElementById('ghost-tags'));
+    if (!live) {
+      live = new LiveRace(roomApi, {
+        characters: CHARACTERS.map((c) => c.id),
+        onChange: (v) => onLive(v),
+        onStart: (seed, raceId) => startCountdown(seed, raceId),
+        onError: () => { live = null; liveView = null; if (vs && vs.kind === 'live') vs = null; if (renderer.ghosts) renderer.ghosts.clear(); ui.raceBoard(null); if (mode === 'lobby') openVersus('The race connection closed. Try again in a moment.'); },
+      });
+    }
+    ui.liveMessage('Connecting...');
+    try {
+      await live.enter(code, { nick: myNick(), char: save.selected, host });
+      mode = 'lobby';
+      onLive(live.view());
+    } catch (e) {
+      const c = e && e.code;
+      ui.liveMessage(c === 'not_permitted' ? "You can't join live races from here. Ask whoever shared the game to invite you, or use a challenge code."
+        : 'Could not reach that race. Check the code and try again.');
+    }
+  }
+
+  function onLive(v) {
+    liveView = v;
+    if (mode === 'lobby') ui.lobby(v, chars);
+    else if (vs && vs.kind === 'live' && vs.raceId === v.raceId) {
+      if (mode === 'play' || mode === 'over-wait') ui.raceBoard(v.board);
+      if (mode === 'over') showRaceResults();
+    }
+  }
+
+  function startNextRace() {
+    if (live && live.isHost) live.startRace(newCourseSeed());
+  }
+
+  function startCountdown(seed, raceId) {
+    vs = { kind: 'live', seed, raceId, outAt: 0 };
+    newGame('countdown', seed);
+    lastReport = 0;
+  }
+
+  function leaveRace() {
+    if (live) live.leave();
+    vs = null; liveView = null;
+    if (renderer.ghosts) renderer.ghosts.clear();
+    newGame(false);
+  }
+
+  function showRaceResults() {
+    const v = liveView || (live && live.view());
+    if (!v) return;
+    ui.overVersus({ kind: 'live', board: v.board, finished: v.finished, isHost: v.isHost,
+      canStart: v.finished || (vs.outAt && performance.now() - vs.outAt > 20000), hostNick: v.host && v.host.nick });
+  }
+
+  function reportRace(out) {
+    if (!live || !vs || vs.kind !== 'live') return;
+    const pos = game.pos(game.t);
+    live.report({ score: game.score, r: game.p.r, x: pos.x, out, f: game.p.face });
   }
 
   function beginPlay() {
@@ -142,12 +253,13 @@ async function start(hot = {}) {
       sound.unlock();
       if (mode === 'title') beginPlay();
       if (mode === 'play') game.input(dir);
-      else if (mode === 'over' && performance.now() - deathShownAt > 700) newGame(true);
+      else if (mode === 'over' && performance.now() - deathShownAt > 700 && !(vs && vs.kind === 'live')) ui.h.restart();
     },
     key: (code) => {
-      if (mode === 'shop' || mode === 'trophies') { if (code === 'Escape') ui.h.closeOverlay(); return true; }
+      if (mode === 'shop' || mode === 'trophies' || mode === 'versus') { if (code === 'Escape') ui.h.closeOverlay(); return true; }
+      if (mode === 'lobby' || mode === 'countdown') return code === 'Escape' || code === 'Space';
       if (code === 'Escape' || code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return true; }
-      if ((code === 'Enter' || code === 'Space') && mode === 'over') { sound.unlock(); newGame(true); return true; }
+      if ((code === 'Enter' || code === 'Space') && mode === 'over') { sound.unlock(); if (!(vs && vs.kind === 'live')) ui.h.restart(); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'pause') { resume(); return true; }
       return false;
     },
@@ -207,6 +319,8 @@ async function start(hot = {}) {
     for (const id of unlockSecrets(save)) ui.banner('Secret character!', characterInfo(id).name + ' is in Characters');
     store.save(save);
     overTimer = kind === 'eagle' ? 1.35 : kind === 'train' ? 1.1 : 0.85;
+    if (vs && vs.kind === 'live') { reportRace(true); vs.outAt = performance.now(); }
+    if (vs && vs.kind === 'challenge') vs.best = Math.max(vs.best, game.score);
     mode = 'over-wait';
     ui.pendingOver = { kind, score: game.score, best: save.best, newBest: newBest && game.score > 0, corn: game.corn, unlocked: runUnlocked.slice(), bank: save.corn };
   }
@@ -251,6 +365,18 @@ async function start(hot = {}) {
     last = now;
     if (mode === 'pause') return;
     dt *= timeScale;
+    if (mode === 'countdown') {
+      countdown -= dt;
+      ui.countdown(countdown > 0 ? Math.ceil(countdown) : 'GO!');
+      if (countdown <= -0.35) { ui.countdown(null); beginPlay(); }
+      else if (countdown <= 0 && !vs.going) { vs.going = true; sound.best(); }
+    }
+    if (vs && vs.kind === 'live' && live && renderer.ghosts) {
+      if (mode === 'play' && now - lastReport > 110) { lastReport = now; reportRace(false); }
+      const v = liveView;
+      renderer.ghosts.sync(v ? v.players.filter((p) => !p.me && p.race && p.race.id === vs.raceId) : []);
+    }
+    if (mode === 'countdown') { renderer.render(game, game.t, dt, 'play', now / 1000); trackPerf(dt / timeScale); return; }
     if (autopilot && mode === 'play' && !game.p.hop && !game.queue.length && game.t >= game.p.bumpUntil && game.state !== 'dead') {
       const a = decide(game, 3);
       if (a) game.input(a);
@@ -268,7 +394,12 @@ async function start(hot = {}) {
     }
     if (mode === 'over-wait') {
       overTimer -= dt;
-      if (overTimer <= 0) { mode = 'over'; deathShownAt = performance.now(); ui.gameOver(ui.pendingOver); sound.gameOver(); }
+      if (overTimer <= 0) {
+        mode = 'over'; deathShownAt = performance.now(); ui.gameOver(ui.pendingOver); sound.gameOver();
+        if (vs && vs.kind === 'challenge') ui.overVersus({ kind: 'challenge', course: courseCode(vs.seed), score: game.score, target: vs.target, share: challengeCode(vs.seed, vs.best) });
+        else if (vs && vs.kind === 'live') showRaceResults();
+        else ui.overVersus(null);
+      }
     }
     sound.tempo = 1 + Math.min(0.35, game.score / 400);
     const view = mode === 'play' ? 'play' : mode === 'over' || mode === 'over-wait' ? 'over' : 'title';

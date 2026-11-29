@@ -23,7 +23,8 @@ export class UI {
   constructor(h) {
     this.h = h;
     this.el = {};
-    for (const id of ['hud', 'score', 'hud-best', 'corn', 'title', 'title-best', 'title-corn', 'pause', 'over', 'over-title', 'quip', 'over-score', 'over-best', 'over-corn', 'new-best', 'portrait', 'toast', 'fps', 'loading', 'shop', 'trophies', 'shop-list', 'shop-corn', 'ach-list', 'ach-count', 'trophy-count', 'over-unlocked', 'banner']) this.el[id] = $(id);
+    for (const id of ['hud', 'score', 'hud-best', 'corn', 'title', 'title-best', 'title-corn', 'pause', 'over', 'over-title', 'quip', 'over-score', 'over-best', 'over-corn', 'new-best', 'portrait', 'toast', 'fps', 'loading', 'shop', 'trophies', 'shop-list', 'shop-corn', 'ach-list', 'ach-count', 'trophy-count', 'over-unlocked', 'banner',
+      'versus', 'lobby', 'countdown', 'vs-chip', 'raceboard', 'over-vs', 'vs-live-msg', 'vs-code-msg', 'lobby-list', 'lobby-status', 'lobby-start', 'again-btn', 'home-btn']) this.el[id] = $(id);
     const on = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); h.click(); fn(); });
     on('pause-btn', h.pause);
     on('resume-btn', h.resume);
@@ -36,6 +37,17 @@ export class UI {
     on('trophy-btn', h.openTrophies);
     on('shop-done', h.closeOverlay);
     on('ach-done', h.closeOverlay);
+    on('versus-btn', h.openVersus);
+    on('vs-done', h.closeOverlay);
+    on('vs-create', () => h.createRace(this.nick()));
+    on('vs-join', () => h.joinRace($('vs-join-code').value, this.nick()));
+    on('vs-new', () => h.newCourse(this.nick()));
+    on('vs-play', () => h.playCode($('vs-code').value, this.nick()));
+    on('lobby-start', h.startRace);
+    on('lobby-leave', h.leaveRace);
+    for (const [input, btn] of [['vs-join-code', 'vs-join'], ['vs-code', 'vs-play']]) {
+      $(input).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(btn).click(); } });
+    }
     this.bannerQueue = [];
     this.bannerBusy = false;
     this.toastTimer = 0;
@@ -51,11 +63,14 @@ export class UI {
     for (const id of ['music-btn', 'music-btn-2']) { const b = $(id); b.innerHTML = music ? ICONS.music : ICONS.musicOff; b.classList.toggle('off', !music); b.setAttribute('aria-pressed', String(music)); }
   }
 
-  show(screen) { // 'title' | 'play' | 'pause' | 'over' | 'shop' | 'trophies'
+  show(screen) { // 'title' | 'play' | 'pause' | 'over' | 'shop' | 'trophies' | 'versus' | 'lobby' | 'countdown'
     this.el.title.classList.toggle('hidden', screen !== 'title');
-    this.el.hud.classList.toggle('hidden', screen === 'title' || screen === 'shop' || screen === 'trophies');
+    this.el.hud.classList.toggle('hidden', ['title', 'shop', 'trophies', 'versus', 'lobby'].includes(screen));
     this.el.shop.classList.toggle('hidden', screen !== 'shop');
     this.el.trophies.classList.toggle('hidden', screen !== 'trophies');
+    this.el.versus.classList.toggle('hidden', screen !== 'versus');
+    this.el.lobby.classList.toggle('hidden', screen !== 'lobby');
+    if (screen !== 'countdown') this.countdown(null);
     this.el.pause.classList.toggle('hidden', screen !== 'pause');
     this.el.over.classList.toggle('hidden', screen !== 'over');
   }
@@ -184,6 +199,149 @@ export class UI {
   }
 
   danger(on) { document.getElementById('vignette').classList.toggle('danger', on); }
+
+  // ---- versus: live races and challenge codes -------------------------------------------------------------
+
+  nick() { return $('vs-nick').value; }
+
+  /** The VERSUS menu. live: 'checking' | 'ready' | 'off'; liveMsg: why live races aren't available, or an error. */
+  versus({ nick, live, liveMsg }) {
+    if (document.activeElement !== $('vs-nick')) $('vs-nick').value = nick;
+    for (const id of ['vs-create', 'vs-join', 'vs-join-code']) $(id).disabled = live !== 'ready';
+    this.liveMessage(liveMsg || (live === 'checking' ? 'Checking whether live races work here...' : ''));
+    this.el['vs-code-msg'].classList.add('hidden');
+    this.show('versus');
+  }
+  liveMessage(text) {
+    this.el['vs-live-msg'].textContent = text || '';
+    this.el['vs-live-msg'].classList.toggle('hidden', !text);
+  }
+  codeError(show) { this.el['vs-code-msg'].classList.toggle('hidden', !show); }
+
+  /** The race room before (and between) races. v: LiveRace.view(); chars: id -> { portrait } */
+  lobby(v, chars) {
+    $('lobby-code').textContent = v.code;
+    const list = this.el['lobby-list'];
+    list.textContent = '';
+    for (const p of v.players) {
+      const row = el('div', 'row-item lobby-row' + (p.me ? ' current' : ''));
+      const img = el('img', 'mini'); img.src = chars[p.char].portrait; img.alt = '';
+      const info = el('div', 'info');
+      const name = el('div', 'name', p.nick);
+      if (v.host && p.peer === v.host.peer) name.append(el('span', 'badge', 'HOST'));
+      if (p.me) name.append(el('span', 'badge you', 'YOU'));
+      info.append(name);
+      const inRace = v.raceId && p.race && p.race.id === v.raceId;
+      row.append(img, info, el('div', 'state', inRace ? (p.race.out ? p.race.score + ' (out)' : 'racing') : 'ready'));
+      list.append(row);
+    }
+    const others = v.players.filter((p) => !p.me).length;
+    const busy = v.players.some((p) => v.raceId && p.race && p.race.id === v.raceId && !p.race.out);
+    this.el['lobby-status'].textContent = !v.connected ? 'Connecting...'
+      : v.waiting ? "A race is on right now. You're in the next one."
+      : v.isHost ? (others ? (busy ? 'Someone is still racing.' : 'Everyone in? Start when you like.') : 'Waiting for friends to join...')
+      : 'Waiting for ' + (v.host ? v.host.nick : 'the host') + ' to start...';
+    this.el['lobby-start'].classList.toggle('hidden', !v.isHost);
+    this.el['lobby-start'].disabled = !v.connected;
+    this.show('lobby');
+  }
+
+  countdown(text) {
+    const c = this.el.countdown;
+    if (text === null) { c.classList.add('hidden'); c.dataset.t = ''; return; }
+    c.classList.remove('hidden');
+    if (c.dataset.t === String(text)) return;
+    c.dataset.t = String(text);
+    c.textContent = text;
+    c.classList.remove('tick'); void c.offsetWidth; c.classList.add('tick');
+  }
+
+  /** The challenge or race shown under your score while you play. */
+  vsChip(text) {
+    this.el['vs-chip'].textContent = text || '';
+    this.el['vs-chip'].classList.toggle('hidden', !text);
+  }
+
+  /** Live standings during a race: the top 4, and you if you're further down. */
+  raceBoard(board) {
+    const b = this.el.raceboard;
+    if (!board) { b.classList.add('hidden'); b.textContent = ''; return; }
+    b.classList.remove('hidden');
+    b.textContent = '';
+    const mine = board.find((p) => p.me);
+    const rows = board.slice(0, 4);
+    if (mine && !rows.includes(mine)) rows.push(mine);
+    for (const p of rows) {
+      const line = el('div', (p.me ? 'me ' : '') + (p.race.out ? 'out' : ''));
+      line.append(el('span', '', p.rank + '.'), el('span', 'n', p.me ? 'YOU' : p.nick), el('span', '', String(p.race.score)));
+      b.append(line);
+    }
+  }
+
+  /**
+   * The versus part of the game-over card.
+   *  { kind: 'challenge', course, score, target, share } or
+   *  { kind: 'live', board, finished, isHost, canStart, hostNick }
+   */
+  overVersus(info) {
+    const box = this.el['over-vs'], again = this.el['again-btn'], home = this.el['home-btn'];
+    box.textContent = '';
+    box.classList.toggle('hidden', !info);
+    again.classList.remove('hidden'); again.disabled = false;
+    again.textContent = 'PLAY AGAIN'; home.textContent = 'MENU';
+    if (!info) return;
+    if (info.kind === 'challenge') {
+      const head = el('div', 'vs-head');
+      if (info.target !== null) {
+        const res = info.score > info.target ? 'win' : info.score < info.target ? 'lose' : 'tie';
+        head.textContent = res === 'win' ? 'YOU WIN!' : res === 'lose' ? 'SO CLOSE!' : "IT'S A TIE!";
+        head.classList.add(res === 'tie' ? 'win' : res);
+        box.append(head, el('div', 'vs-sub', `You ${info.score}, them ${info.target}. Course ${info.course}.`));
+      } else {
+        head.textContent = 'COURSE ' + info.course;
+        box.append(head, el('div', 'vs-sub', 'Send a friend this code. It has your best score on this course to beat.'));
+      }
+      const share = el('div', 'share');
+      const input = el('input'); input.readOnly = true; input.value = info.share; input.id = 'share-code';
+      input.addEventListener('focus', () => input.select());
+      const copy = el('button', 'buy-btn ui', 'COPY');
+      copy.onclick = (e) => {
+        e.stopPropagation(); this.h.click();
+        const done = () => this.toast('COPIED!');
+        try { navigator.clipboard.writeText(info.share).then(done, () => { input.focus(); input.select(); }); } catch { input.focus(); input.select(); }
+      };
+      share.append(input, copy);
+      box.append(share);
+      again.textContent = 'TRY AGAIN';
+      return;
+    }
+    // live race
+    const mine = info.board.find((p) => p.me);
+    const left = info.board.filter((p) => !p.race.out).length;
+    const head = el('div', 'vs-head');
+    if (info.finished && info.board.length) {
+      const top = info.board[0];
+      const iWon = mine && mine.rank === 1;
+      head.textContent = iWon ? (info.board.filter((p) => p.rank === 1).length > 1 ? "IT'S A TIE!" : 'YOU WIN!') : top.nick.toUpperCase() + ' WINS!';
+      head.classList.add(iWon ? 'win' : 'lose');
+    } else head.textContent = left === 1 ? '1 PLAYER STILL GOING' : left + ' PLAYERS STILL GOING';
+    const ol = el('ol');
+    for (const p of info.board) {
+      const li = el('li', (p.me ? 'me ' : '') + (p.race.out ? 'out' : ''));
+      li.append(el('span', '', p.rank + '.'), el('span', 'n', p.me ? p.nick + ' (you)' : p.nick), el('span', 's', String(p.race.score)));
+      ol.append(li);
+    }
+    box.append(head, ol);
+    if (info.isHost) {
+      again.textContent = info.finished ? 'NEXT RACE' : 'START NEXT RACE';
+      again.disabled = !info.canStart;
+      if (!info.canStart) box.append(el('div', 'vs-sub', 'You can start the next race when everyone is out.'));
+    } else {
+      again.classList.add('hidden');
+      box.append(el('div', 'vs-sub', 'Waiting for ' + (info.hostNick || 'the host') + ' to start the next race...'));
+    }
+    home.textContent = 'LEAVE RACE';
+  }
 
   fps(text) { this.el.fps.classList.remove('hidden'); this.el.fps.textContent = text; }
 }

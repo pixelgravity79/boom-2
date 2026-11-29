@@ -256,6 +256,7 @@ export class Renderer {
     this.mats.water[0].map.offset.x = (t * 0.01) % 1;
 
     this.particles.update(dt);
+    if (this.ghosts) this.ghosts.update(game, this.camera, this.gl.domElement, game.p.r, dt, now);   // other racers
     this.chicken.faceCamera(this.camera);   // the photo heads turn to face you
     if (this.dog.root.visible) this.dog.faceCamera(this.camera);
     this.gl.render(this.scene, this.camera);

@@ -64,6 +64,8 @@ export class Input {
 
   key(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;   // typing a name or a code
     if (this.h.key && this.h.key(e.code, e)) { e.preventDefault(); return; }
     const dir = KEYS[e.code];
     if (!dir || !this.enabled) return;

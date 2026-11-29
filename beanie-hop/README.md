@@ -8,6 +8,10 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Photo heads:** each character's head is a sharp cut-out of their real photo, hair, hat and all. Every head is straightened and always turns to face you, like a photo bobblehead on the blocky chicken. The dog is blocky too, with its photo for a head.
 
+**Versus (compete on different devices):** tap VERSUS on the title screen.
+- **Race live:** start a race to get a 5-character code; friends tap JOIN and type it. When the host starts, everyone counts down together and runs the same course on their own device. You see each other as see-through ghost chickens with name tags, and a live scoreboard. Best score wins, then the host can start the next race. This uses the claude.ai room feature, so it works when the game is open on claude.ai and your friends were invited to it (Share, then add them by email). People on a public link, or on a copy of the file, can't join live races.
+- **Challenge a friend:** works anywhere, even offline. A code like `K7Q2M` is a course: everyone who plays it gets exactly the same roads, rivers and trains. After a run you get a code with your score (`K7Q2M-57`) to send. Your friend plays it and sees who won.
+
 **Characters and achievements:**
 - Four characters: **Beanie** (the original), **Red Tee** (50 corn), **Pom-Pom** (100 corn) and **Curls**, a secret character unlocked by earning every achievement.
 - 21 achievements, each paying a corn bonus.
@@ -40,10 +44,12 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/render/` | Three.js voxel renderer: models, chicken, lanes, particles, camera |
 | `src/main.js`, `src/ui.js`, `src/input.js`, `src/audio.js`, `src/storage.js` | game loop, menus/HUD, controls, synthesized sound, saving |
 | `src/render/photo.js` | the photo heads: a sharp, unlit cut-out that turns to face the camera |
+| `src/versus/` | competing: challenge codes (`codes.js`) and live races over the room capability (`live.js`) |
+| `src/render/ghosts.js` | other racers drawn as ghost chickens with name tags |
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | the head cut-outs, portraits and face positions made from the photos |
 | `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |
 | `tools/make_dog.py` | dog photo to the chaser's head cut-out and portrait (rembg) |
 | `tools/make_face.py` | photo to a sharp head cut-out (MediaPipe landmarks and segmentation, plus rembg for hair and hat edges), a portrait, and where the eyes and chin are; `--prefix` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
-| `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `collab.test.js`, `e2e.cjs` (browser) |
+| `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `versus.test.js`, `collab.test.js`, `e2e.cjs` and `e2e-versus.cjs` (browser) |

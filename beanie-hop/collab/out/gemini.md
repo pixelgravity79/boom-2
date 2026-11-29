@@ -98,6 +98,9 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Photo heads** (`src/render/photo.js`): each head is the real photo, sharp and unlit, so it looks exactly like them. It sits on top of the body, on the axis the chicken turns round, and faces the camera every frame. So when the chicken turns, the body, wings and tail turn underneath while the face stays put, always visible whichever way it hops. All heads are sized so the eyes are the same distance apart. Heads never tilt in the game. When run over, the photo lies face-up on the road. The dog is blocky like the chickens, in the real dog's charcoal with its white chest, and its head is its photo too. It turns smoothly, and running away from you it shows the back of its head (its photo darkened to its fur colour). (Earlier versions rebuilt the heads in 3D. The user found that looked too low-resolution, so it was replaced; it's in the git history.)
 - **Achievements:** 21, each paying a corn bonus, with an in-run banner, a list on the game-over card and an achievements screen. Saves from before this are upgraded automatically.
+- **Versus** (`src/versus/`, `src/render/ghosts.js`): competing on different devices.
+  - *Challenge codes* work anywhere: a 5-character code (Crockford base32 of a 25-bit seed) names a course, and the deterministic sim gives everyone the same world. An optional `-score` is a score to beat.
+  - *Live races* use the claude.ai artifact `room` capability, presence only, so no player needs a special role. Each player shares their name, character and run (score, row, x, out). The host shares a race number, seed and an "open" flag for 4 s. Every page that sees a new race while it's open counts down and runs that course; later joiners wait for the next one. Other racers are drawn as translucent ghost chickens with name tags, with a live board and results. Everything other players share is validated (`readPlayer`); a forged start from a non-host is ignored. Only signed-in people the platform admits (the owner's organisation and invited guests) can connect, so the menu explains that and offers challenge codes otherwise.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** a single-file build, `dist/index.html`, of about 1.3 MB.
 - **Tests:**
@@ -107,6 +110,8 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
     - every head is a sharp, transparent cut-out;
     - each face's landmarks are sane;
     - the photo always turns to face the camera, and lies face-up when run over.
+  - `tests/versus.test.js`: 15 tests (codes, untrusted presence, multi-device races on an in-memory room).
+  - `tests/e2e-versus.cjs`: 11 browser checks, including a full live race between two tabs through a stand-in room (`tests/fake-room-browser.js`).
   - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 

@@ -17,11 +17,14 @@
 <div id="app">
   <canvas id="gl" aria-label="Beanie Hop game"></canvas>
   <div id="vignette"></div>
+  <div id="ghost-tags" aria-hidden="true"></div>
 
   <div id="hud" class="hidden" aria-live="polite">
     <div class="hud-left">
       <div id="score" class="score">0</div>
       <div id="hud-best" class="sub">TOP 0</div>
+      <div id="vs-chip" class="sub vs-chip hidden"></div>
+      <div id="raceboard" class="raceboard hidden" aria-live="off"></div>
     </div>
     <div class="hud-right">
       <div class="chip corn-chip"><span class="corn-icon"></span><span id="corn">0</span></div>
@@ -41,6 +44,7 @@
       <div class="title-actions">
         <button id="shop-btn" class="pill-btn ui"><span class="chick-ico"></span>CHARACTERS</button>
         <button id="trophy-btn" class="pill-btn ui"><span class="trophy"></span>ACHIEVEMENTS <b id="trophy-count">0</b></button>
+        <button id="versus-btn" class="pill-btn vs-pill ui"><span class="vs-ico">VS</span>VERSUS</button>
       </div>
       <div class="title-row">
         <div class="chip"><span class="trophy"></span>BEST <b id="title-best">0</b></div>
@@ -80,6 +84,45 @@
     </div>
   </div>
 
+  <div id="versus" class="screen dim hidden">
+    <div class="card panel">
+      <div class="panel-head"><h2>VERSUS</h2></div>
+      <label class="vs-name">YOUR NAME <input id="vs-nick" class="ui" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <div class="list vs-list">
+        <section class="vs-box">
+          <h3>RACE LIVE</h3>
+          <p class="panel-note">Everyone runs the same course at the same time on their own phone or computer, and you see each other as ghost chickens. Best score wins.</p>
+          <div id="vs-live">
+            <button id="vs-create" class="big-btn mid ui">START A RACE</button>
+            <div class="vs-join"><input id="vs-join-code" class="ui code-input" placeholder="RACE CODE" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters"><button id="vs-join" class="buy-btn ui">JOIN</button></div>
+          </div>
+          <p id="vs-live-msg" class="panel-note warn hidden"></p>
+        </section>
+        <section class="vs-box">
+          <h3>CHALLENGE A FRIEND</h3>
+          <p class="panel-note">A code is a course: everyone who plays it gets exactly the same roads, rivers and trains, on any device. Send a friend your code and score, and see who gets further.</p>
+          <button id="vs-new" class="big-btn mid alt ui">NEW COURSE</button>
+          <div class="vs-join"><input id="vs-code" class="ui code-input" placeholder="K7Q2M-57" maxlength="14" autocomplete="off" spellcheck="false" autocapitalize="characters"><button id="vs-play" class="buy-btn ui">PLAY</button></div>
+          <p id="vs-code-msg" class="panel-note warn hidden">That isn't a code. Codes look like K7Q2M or K7Q2M-57.</p>
+        </section>
+      </div>
+      <button id="vs-done" class="text-btn ui">BACK</button>
+    </div>
+  </div>
+
+  <div id="lobby" class="screen dim hidden">
+    <div class="card panel">
+      <div class="panel-head"><h2>RACE</h2><div class="chip dark code-chip"><b id="lobby-code">-----</b></div></div>
+      <p class="panel-note">Friends join with this code: VERSUS, then JOIN.</p>
+      <div id="lobby-list" class="list"></div>
+      <p id="lobby-status" class="panel-note lobby-status"></p>
+      <button id="lobby-start" class="big-btn ui">START RACE</button>
+      <button id="lobby-leave" class="text-btn ui">LEAVE</button>
+    </div>
+  </div>
+
+  <div id="countdown" class="countdown hidden" aria-live="assertive"></div>
+
   <div id="over" class="screen hidden">
     <div class="card over-card">
       <div id="over-title" class="over-title">SPLAT!</div>
@@ -91,6 +134,7 @@
         <div><div class="label">CORN</div><div id="over-corn" class="val">+0</div></div>
       </div>
       <div id="over-unlocked" class="unlocked hidden"></div>
+      <div id="over-vs" class="over-vs hidden"></div>
       <button id="again-btn" class="big-btn ui">PLAY AGAIN</button>
       <button id="home-btn" class="text-btn ui">MENU</button>
     </div>
