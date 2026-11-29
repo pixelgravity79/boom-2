@@ -1819,11 +1819,12 @@
     applySettings();
   }
 
+  const PUBLIC_SITE = 'https://pixelgravity79.github.io/boom-2/';
+  /*PUBLIC-RELAY-START*/
   // ---------------------------------------------------------------- public race transport (outside claude.ai)
   // No accounts and no sign-in: race status goes through a free public MQTT broker (a tiny message relay).
   // It offers the same small API the Race code uses from claude.ai's room: presence, peers, onPeers, join, leave.
   // Only nicknames, character ids, positions and scores are sent.
-  const PUBLIC_SITE = 'https://pixelgravity79.github.io/boom-2/';
   const MQTT_LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js';
   const MQTT_NS = 'flappyfellas-q7x2/v1/';
   function loadScript(src) {
@@ -1904,6 +1905,7 @@
     return Object.assign({}, lobby.api, { isPublic: true, join: async (name) => (rooms.get(name) || open(name)).api });
   }
 
+  /*PUBLIC-RELAY-END*/
   // ---------------------------------------------------------------- live races between devices (claude.ai `room` capability, or the public relay above)
   // Everything travels in presence (no event topics), so every viewer the platform admits can race.
   // Presence in a race room: { ff:1, nick, ch, j (join time), st: wait|fly|out, rid, d (distance), y, sc, race? (host only: {id, seed}) }

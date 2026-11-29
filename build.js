@@ -30,7 +30,13 @@ const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
 const keepHead = head.split('\n').filter((l) => /<title>|claude:viewport|fonts\.g|<link rel="preconnect"|<style>/.test(l) || false);
 const style = head.match(/<style>[\s\S]*?<\/style>/)[0];
 const body = html.match(/<body>([\s\S]*)<\/body>/)[1];
-const artifact = keepHead.filter((l) => !/<style>/.test(l)).join('\n') + '\n' + style + '\n' + body.trim() + '\n';
+let artifact = keepHead.filter((l) => !/<style>/.test(l)).join('\n') + '\n' + style + '\n' + body.trim() + '\n';
+// The claude.ai copy always races through claude.ai's own live room, so it ships without the public relay
+// (no third-party servers or scripts at all); it points people who can't race there to the public version.
+const relay = /\/\*PUBLIC-RELAY-START\*\/[\s\S]*?\/\*PUBLIC-RELAY-END\*\//;
+if (!relay.test(artifact)) throw new Error('public relay markers not found');
+artifact = artifact.replace(relay, "function connectPublicRoom() { return Promise.reject(new Error('the public relay is not part of the claude.ai build')); }");
+if (/mqtt|broker\.|jsdelivr/i.test(artifact)) throw new Error('relay code left in the claude.ai build');
 fs.writeFileSync(path.join(root, 'dist/artifact.html'), artifact);
 
 const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(0) + ' KB';
