@@ -644,7 +644,7 @@
   function char0() { return P.CHAR_BY_ID[save.selected] || P.CHARACTERS[0]; }
 
   // ---------------------------------------------------------------- HUD (DOM, touched only on change)
-  const hud = { score: $('score'), pill: $('pill'), pillImg: $('pillImg'), pillLabel: $('pillLabel'), pillBar: $('pillBar'), pillNum: $('pillNum'), streak: $('streak'), shield: $('shieldChip'), mode: $('modeChip'), mallows: $('hudMallows'), mallowChip: $('mallowChip') };
+  const hud = { score: $('score'), pill: $('pill'), pillImg: $('pillImg'), pillLabel: $('pillLabel'), pillBar: $('pillBar'), pillNum: $('pillNum'), streak: $('streak'), shield: $('shieldChip'), mode: $('modeChip'), mallows: $('hudMallows'), mallowChip: $('mallowChip'), race: $('raceBoard') };
   let hudScore = -1, hudStreak = -1, hudShield = null, hudMallows = -1, hudHigh = false;
   function hudTarget() {
     const nxt = P.nextUnlock(save);
@@ -658,7 +658,9 @@
     hud.pillImg.src = hudGoal.img;
     hud.pillImg.style.filter = hudGoal.lock ? '' : 'none';
     hud.pillLabel.textContent = hudGoal.label;
-    hud.mode.hidden = runMode !== 'daily';
+    hud.mode.hidden = runMode === 'classic';
+    hud.mode.textContent = runMode === 'race' ? 'Race' : 'Daily';
+    hud.mode.classList.toggle('chip-race', runMode === 'race');
     hud.score.classList.remove('gold');
     hudUpdate(true);
   }
@@ -741,15 +743,15 @@
   }
 
   // ---------------------------------------------------------------- run lifecycle
-  function newRun(daily) {
-    runMode = daily ? 'daily' : 'classic';
+  function newRun(daily, race) {
+    runMode = race ? 'race' : daily ? 'daily' : 'classic';
     runDate = P.today();
-    const seed = daily ? E.seedFrom('flappy-fellas-daily-' + runDate) : ((Math.random() * 4294967296) >>> 0) ^ (Date.now() & 0xffff);
+    const seed = race ? race.seed : daily ? E.seedFrom('flappy-fellas-daily-' + runDate) : ((Math.random() * 4294967296) >>> 0) ^ (Date.now() & 0xffff);
     s = E.create(seed);
     s.y = s.py = 300;
     char = char0();
     ghost = null; ghostTicks = []; ghostK = 0; ghostDeadAt = -1; beatGhost = false;
-    if (daily && save.daily.date === runDate && save.daily.ghost.length) {
+    if (runMode === 'daily' && save.daily.date === runDate && save.daily.ghost.length) {
       ghost = E.create(seed); ghost.events = null; ghost.y = ghost.py = 300;
       ghostTicks = save.daily.ghost; ghost.char = P.CHAR_BY_ID[save.daily.character] || char;
     }
@@ -875,6 +877,7 @@
     // record the run right away (never lose progress to a closed tab)
     const rec = recordFlight(cause);
     if (rec) { runInfo = rec.info; lastRun = rec.run; }
+    Race.out();
   }
 
   /** Save a finished flight (a crash or a quit) into the progress. Never records the same flight twice. */
@@ -901,6 +904,7 @@
   function quitFlight(quiet) {
     if (!(mode === 'play' || mode === 'paused' || mode === 'countdown') || s.tick === 0) return;
     const rec = recordFlight('quit');
+    Race.out();
     if (!rec || quiet) return;
     const { run, info } = rec, daily = run.mode === 'daily';
     if (!bestToastDone && run.score > 0 && (daily ? run.score > info.prevDaily : info.newBest)) toast(daily ? 'New daily best!' : 'New personal best!', run.score + ' points', '\u{1F3C6}');
@@ -944,6 +948,8 @@
       : cheapest ? (bank >= cheapest.cost ? '<b>Enough marshmallows for ' + cheapest.name + '!</b>' : cheapest.name + ' costs ' + cheapest.cost + ' marshmallows')
       : daily ? 'Daily Flight resets at midnight. Same course for everyone.' : 'Every flier unlocked. <b>Legend.</b>';
     announceShop(info);
+    $('againBtn').querySelector('span').textContent = run.mode === 'race' ? 'Race room' : 'Play again';
+    if (run.mode === 'race') { $('overNext').innerHTML = Race.overLine(); setTimeout(() => { if (mode === 'over' && runMode === 'race' && $('sheet').hidden && $('reveal').hidden) openSheet('race'); }, 1600); }
     // quip, with a pep talk if the last few runs were rough
     let q = P.quip(run, save, info);
     if (recentScores.length >= 5 && recentScores.slice(-5).every((v) => v < 3)) q = ['Deep breaths. Pipes can smell fear.', 'Tiny taps. Trust the flap.', 'Try tapping a little later. Gravity is your friend.'][Math.floor(Math.random() * 3)];
@@ -992,6 +998,7 @@
     }
     if (tr === 'rainbow') { trail.push({ x: C.x - 14, y: s.y }); if (trail.length > 26) trail.shift(); for (const t of trail) t.x -= s.speed; }
     onEvents();
+    if (mode === 'play') Race.tick();
   }
 
   function updateCosmetics(f, dtMs) {
@@ -1334,6 +1341,7 @@
     }
     if (mode !== 'title') drawItems(mode === 'play' ? al : 1);
     drawGhost();
+    Race.draw();
     if (spritesReady) drawPlayer(al);
     drawParts();
     drawPops(f);
@@ -1366,6 +1374,7 @@
     updateCosmetics(f, dt);
     const al = mode === 'play' ? clamp(acc / STEP_MS, 0, 1) : 1;
     render(al, f);
+    Race.board();
     drawFx(f);
     // perf: adaptive resolution if the device can't hold 60
     fpsAcc += dt; fpsN++;
@@ -1388,7 +1397,7 @@
     idleSince = now();
     if (mode === 'ready') { startPlay(true); return; }
     if (mode === 'play') { pending = true; return; }
-    if (mode === 'over') { restart(); return; }
+    if (mode === 'over') { if (runMode === 'race') { if (now() - overAt > 380) openSheet('race'); return; } restart(); return; }
   }
   const UI_SEL = 'button,.panel,.sheet-card,.reveal,.toast,label,input,a,.teaser';
   stage.addEventListener('pointerdown', (e) => {
@@ -1433,12 +1442,15 @@
   }
   function resume() {
     if (mode !== 'paused') return;
+    countdown(() => setMode('play'));
+  }
+  function countdown(then) {
     setMode('countdown');
     let n = 3;
     const el = screens.countdown; el.hidden = false;
     const tick = () => {
       if (mode !== 'countdown') { el.hidden = true; return; }
-      if (n === 0) { el.hidden = true; Sound.tick(true); acc = 0; setMode('play'); return; }
+      if (n === 0) { el.hidden = true; Sound.tick(true); acc = 0; then(); return; }
       el.textContent = n; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); Sound.tick(false);
       n--; setTimeout(tick, 560);
     };
@@ -1448,6 +1460,7 @@
   $('resumeBtn').addEventListener('click', () => { Sound.click(); resume(); });
   $('restartBtn').addEventListener('click', () => {
     Sound.click(); quitFlight();
+    if (runMode === 'race') { goTitle(); openSheet('race'); return; }
     newRun(runMode === 'daily'); P1.dispY = 300; setMode('ready'); $('ready').querySelector('.tips').hidden = true;
     if (save.pendingReveal.length) setTimeout(runReveals, 500);
   });
@@ -1469,10 +1482,11 @@
   $('playBtn').addEventListener('click', () => { Sound.init(); Sound.click(); goReady(false); });
   $('dailyBtn').addEventListener('click', () => { Sound.init(); Sound.click(); goReady(true); toast('Daily Flight', save.daily.date === P.today() && save.daily.best ? 'Beat your ghost: ' + save.daily.best : 'Same course for everyone today', '\u{1F4C5}'); });
   $('charsBtn').addEventListener('click', () => { Sound.click(); openSheet('chars'); });
+  $('raceBtn').addEventListener('click', () => { Sound.init(); Sound.click(); openSheet('race'); });
   $('teaser').addEventListener('click', () => { Sound.click(); openSheet('chars'); });
   $('badgesBtn').addEventListener('click', () => { Sound.click(); openSheet('badges'); });
   $('settingsBtn').addEventListener('click', () => { Sound.click(); openSheet('settings'); });
-  $('againBtn').addEventListener('click', () => { Sound.click(); overAt = 0; restart(); });
+  $('againBtn').addEventListener('click', () => { Sound.click(); if (runMode === 'race') { openSheet('race'); return; } overAt = 0; restart(); });
   $('overHome').addEventListener('click', () => { Sound.click(); goTitle(); });
   $('overChars').addEventListener('click', () => { Sound.click(); openSheet('chars'); });
   $('shareBtn').addEventListener('click', () => { Sound.click(); openShare(); });
@@ -1597,10 +1611,12 @@
     const body = $('sheetBody');
     $('sheet').classList.toggle('tall', kind !== 'chars');
     if (kind === 'chars') { $('sheetTitle').textContent = 'Fliers'; body.innerHTML = charsHTML(); sessionNew.chars.clear(); }
+    else if (kind === 'race') { $('sheetTitle').textContent = 'Race friends'; body.innerHTML = Race.html(); }
     else if (kind === 'badges') { $('sheetTitle').textContent = 'Merit badges'; body.innerHTML = badgesHTML(); sessionNew.badges = 0; }
     else { $('sheetTitle').textContent = 'Settings'; body.innerHTML = settingsHTML(); }
     syncTogs(body);
     $('sheet').hidden = false; body.scrollTop = 0;
+    if (kind === 'race') Race.render();
     if (mode === 'title') refreshTitle();
   }
   function closeSheet() { $('sheet').hidden = true; sheetKind = null; if (mode === 'title') refreshTitle(); }
@@ -1676,6 +1692,7 @@
   }
   $('sheetBody').addEventListener('change', (e) => {
     const t = e.target;
+    if (t.id === 'raceNick') { Race.setNick(t.value); return; }
     if (t.dataset.fps !== undefined) { fpsShow = t.checked; fpsEl.hidden = !fpsShow; syncTogs($('sheetBody')); return; }
     const key = t.dataset.set; if (!key) return;
     save.settings[key] = t.checked; persist(); applySettings();
@@ -1683,6 +1700,7 @@
     Sound.click(); syncTogs($('sheetBody'));
   });
   $('sheetBody').addEventListener('click', (e) => {
+    if (sheetKind === 'race' && Race.onClick(e)) return;
     const pick = e.target.closest('[data-pick]'), card = e.target.closest('[data-char]');
     if (e.target.id === 'resetBtn') {
       const b = e.target;
@@ -1801,6 +1819,235 @@
     applySettings();
   }
 
+  // ---------------------------------------------------------------- live races between devices (claude.ai `room` capability)
+  // Everything travels in presence (no event topics), so every viewer the platform admits can race.
+  // Presence in a race room: { ff:1, nick, ch, j (join time), st: wait|fly|out, rid, d (distance), y, sc, race? (host only: {id, seed}) }
+  const Race = (() => {
+    const R = { avail: null, why: '', room: null, rm: null, code: '', nick: '', j: 0, joinT: 0, players: [], open: [], lastRace: null, rid: null, seed: 0, smooth: new Map(), lastBoard: 0, myOut: false };
+    const NICK_KEY = 'flappy-fellas-nick';
+    const clean = (t, n) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, '').trim().slice(0, n || 16);
+    const fin = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    function view(p) {
+      const pr = p.presence || {};
+      if (pr.ff !== 1) return null;
+      const race = pr.race && typeof pr.race === 'object' && typeof pr.race.id === 'string' ? { id: pr.race.id.slice(0, 24), seed: fin(pr.race.seed, 0, 4294967295, 1) >>> 0 } : null;
+      return {
+        peer: p.peer, me: !!(p.isMe && p.sameTab), nick: clean(pr.nick) || 'Player', ch: P.CHAR_BY_ID[pr.ch] ? pr.ch : 'razz',
+        j: fin(pr.j, 0, 1e15, 0), st: ['wait', 'fly', 'out'].includes(pr.st) ? pr.st : 'wait', rid: typeof pr.rid === 'string' ? pr.rid.slice(0, 24) : null,
+        d: fin(pr.d, 0, 1e9, 0), y: fin(pr.y, -200, 900, 300), sc: fin(pr.sc, 0, 1e6, 0) | 0, race, at: p.updatedAt || Date.now(),
+      };
+    }
+    const hostOf = (ps) => ps.slice().sort((a, b) => a.j - b.j || (a.peer < b.peer ? -1 : 1))[0] || null;
+    const amHost = () => { const h = hostOf(R.players); return !!h && h.me; };
+    const racers = () => (R.rid ? R.players.filter((p) => p.rid === R.rid) : []);
+    function standings() {
+      return racers().sort((a, b) => b.sc - a.sc || b.d - a.d);
+    }
+    const finished = () => { const rs = racers(); return rs.length > 0 && rs.every((p) => p.st === 'out'); };
+    function setNick(v) { R.nick = clean(v) || R.nick; lsSet(NICK_KEY, R.nick); if (R.rm) R.rm.presence({ nick: R.nick }).catch(() => {}); }
+
+    async function init() {
+      R.nick = clean(lsGet(NICK_KEY)) || '';
+      if (!window.claude || typeof window.claude.use !== 'function') { R.avail = false; R.why = 'host'; return; }
+      try { R.room = await window.claude.use('room'); } catch (e) { R.room = null; }
+      if (!R.room) { R.avail = false; R.why = 'room'; render(); return; }
+      R.avail = true;
+      if (!R.nick) { try { const u = await window.claude.use('user'); const me = u && (await u.me()); if (me && me.name) R.nick = clean(me.name.split(/\s+/)[0]); } catch (e) { /* no name */ } }
+      R.room.onPeers((ch) => {
+        R.open = [];
+        for (const p of ch.peers) {
+          const pr = p.presence || {};
+          if (p.isMe || typeof pr.ffh !== 'string' || !pr.open) continue;
+          const code = clean(pr.ffh, 24).toLowerCase();
+          if (/^[a-z0-9][a-z0-9-]{2,23}$/.test(code)) R.open.push({ code, nick: clean(pr.nick) || 'Someone', n: fin(pr.n, 1, 99, 1) | 0 });
+        }
+        render();
+      }, (e) => { R.avail = false; R.why = e && e.code; render(); });
+      render();
+    }
+
+    async function join(code) {
+      code = clean(code, 24).toLowerCase().replace(/\s+/g, '-');
+      if (!/^[a-z0-9][a-z0-9-]{2,23}$/.test(code)) { note('Room codes look like camp-4821.'); return; }
+      if (!R.room) return;
+      if (R.rm) await leave();
+      try { R.rm = await R.room.join('race-' + code); }
+      catch (e) { R.rm = null; note(e && e.code === 'not_permitted' ? 'This game’s sharing settings don’t allow races for you.' : 'Couldn’t join that room. Try again.'); return; }
+      R.code = code; R.j = Date.now(); R.joinT = now(); R.lastRace = null; R.rid = null; R.players = [];
+      if (!R.nick) R.nick = 'Player ' + (1 + Math.floor(Math.random() * 99));
+      R.rm.presence({ ff: 1, nick: R.nick, ch: char0().id, j: R.j, st: 'wait', rid: null, d: 0, y: 300, sc: 0, race: null }).catch(() => {});
+      R.rm.onPeers(onRoom, () => { R.rm = null; R.players = []; note('Lost the race room.'); render(); });
+      Sound.swoosh(); render();
+    }
+    async function leave() {
+      const rm = R.rm; R.rm = null; R.code = ''; R.players = []; R.rid = null; R.lastRace = null;
+      if (R.room) R.room.presence({ ffh: null, open: null }).catch(() => {});
+      if (rm) { try { await rm.leave(); } catch (e) { /* gone */ } }
+      hud.race.hidden = true; render();
+    }
+    function onRoom(ch) {
+      R.players = ch.peers.map(view).filter(Boolean);
+      const h = hostOf(R.players);
+      // a race the host started before we arrived is joinable but doesn't yank us in
+      if (h && h.race && h.race.id !== R.lastRace) {
+        const settled = now() - R.joinT > 1500;
+        R.lastRace = h.race.id;
+        if (settled && $('reveal').hidden && (mode === 'title' || mode === 'over' || mode === 'ready')) begin(h.race);
+      }
+      if (R.room) {
+        const hosting = h && h.me, open = hosting && !(h.race && R.players.some((p) => p.rid === h.race.id && p.st === 'fly'));
+        R.room.presence(hosting ? { ffh: R.code, open: !!open, n: R.players.length, nick: R.nick } : { ffh: null, open: null }).catch(() => {});
+      }
+      render();
+    }
+    function start() {
+      if (!R.rm || !amHost()) return;
+      const race = { id: 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), seed: (Math.random() * 4294967296) >>> 0 };
+      R.rm.presence({ race }).catch(() => {});
+      // our own echo arrives through onPeers like everyone else's
+    }
+    function begin(race) {
+      R.rid = race.id; R.seed = race.seed; R.myOut = false; R.smooth.clear();
+      closeSheet(); $('share').hidden = true;
+      newRun(false, race);
+      P1.dispY = 300; P1.dispX = C.x; P1.rot = 0;
+      setMode('ready'); $('ready').querySelector('.tips').hidden = true;
+      if (R.rm) R.rm.presence({ st: 'fly', rid: race.id, d: 0, y: 300, sc: 0, ch: char.id }).catch(() => {});
+      countdown(() => startPlay(true));
+      toast('Race!', 'Same course for everyone', '\u{1F3C1}');
+    }
+    function tick() {
+      if (!R.rm || runMode !== 'race' || s.tick % 4) return;
+      R.rm.presence({ st: 'fly', d: Math.round(s.dist), y: Math.round(s.y * 10) / 10, sc: s.score }).catch(() => {});
+    }
+    function out() {
+      if (!R.rm || runMode !== 'race' || R.myOut) return;
+      R.myOut = true;
+      R.rm.presence({ st: 'out', d: Math.round(s.dist), y: Math.round(s.y), sc: s.score }).catch(() => {});
+    }
+    // opponents fly beside you, placed by how far along the course they are
+    function draw() {
+      if (runMode !== 'race' || !R.rid || !(mode === 'play' || mode === 'paused' || mode === 'countdown' || mode === 'dying' || mode === 'over')) return;
+      const t = now();
+      for (const p of racers()) {
+        if (p.me) continue;
+        let sm = R.smooth.get(p.peer);
+        if (!sm) { sm = { y: p.y, d: p.d }; R.smooth.set(p.peer, sm); }
+        const ahead = p.st === 'fly' ? Math.min(30, (Date.now() - p.at) / STEP_MS) * s.speed : 0;
+        sm.y = lerp(sm.y, p.y, 0.3); sm.d = lerp(sm.d, p.d + ahead, 0.3);
+        if (p.st === 'out' && Date.now() - p.at > 1200) continue;
+        let x = C.x + (sm.d - s.dist);
+        const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
+        x = clamp(x, 18, C.width - 18);
+        const ch = P.CHAR_BY_ID[p.ch];
+        ctx.font = '13px "Lilita One",sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+        if (off) {
+          ctx.fillStyle = '#ffffffd0'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+          const label = (off < 0 ? '◀ ' : '') + p.nick + (off > 0 ? ' ▶' : '');
+          ctx.strokeText(label, x + off * -14, sm.y); ctx.fillText(label, x + off * -14, sm.y);
+          continue;
+        }
+        drawFlier(ch, x, sm.y, 0, 1, 1, p.st === 'out' ? 0.3 : 0.6, { still: p.st === 'out' });
+        ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.fillStyle = '#ffffff';
+        ctx.strokeText(p.nick, x, sm.y - 44); ctx.fillText(p.nick, x, sm.y - 44);
+      }
+    }
+    // small live scoreboard in the HUD
+    function board() {
+      if (runMode !== 'race' || !R.rid) { if (!hud.race.hidden) hud.race.hidden = true; return; }
+      const t = now(); if (t - R.lastBoard < 250) return; R.lastBoard = t;
+      const rows = standings().slice(0, 4);
+      hud.race.hidden = rows.length < 2;
+      if (mode === 'over') $('overNext').innerHTML = overLine();
+      hud.race.innerHTML = rows.map((p, i) => '<div class="rb' + (p.me ? ' me' : '') + (p.st === 'out' ? ' out' : '') + '"><b>' + (i + 1) + '</b><span>' + esc(p.me ? 'You' : p.nick) + '</span><i>' + (p.me && runMode === 'race' ? s.score : p.sc) + '</i></div>').join('');
+    }
+    function overLine() {
+      const rs = standings(), place = rs.findIndex((p) => p.me) + 1, flying = rs.filter((p) => p.st === 'fly' && !p.me);
+      if (finished() && rs.length) { const w = rs[0]; return w.me ? '<b>You won the race!</b> \u{1F3C6}' : '<b>' + esc(w.nick) + '</b> won with ' + w.sc + '. You came ' + ord(place) + '.'; }
+      return flying.length ? 'Race: ' + flying.length + ' still flying… you’re ' + ord(place || rs.length) + ' so far' : 'Race results coming in…';
+    }
+    const ord = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+
+    // ----- sheet UI
+    let msg = '';
+    function note(t) { msg = t; render(); }
+    function html() {
+      return '<div class="race">' +
+        '<div id="raceNote" class="race-note" hidden></div>' +
+        '<section id="raceOut">' +
+          '<p class="sheet-sub">Race friends on their own phones: everyone flies the same course at the same time, and you can see each other.</p>' +
+          '<label class="race-field"><span>Your name</span><input id="raceNick" maxlength="16" autocomplete="nickname" placeholder="Your name"></label>' +
+          '<button class="btn btn-play" id="raceCreate"><span>Start a race room</span></button>' +
+          '<div class="race-join"><input id="raceCode" placeholder="Room code, like camp-4821" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn btn-alt" id="raceJoin">Join</button></div>' +
+          '<h3 class="set-h">Open races</h3><div id="raceOpen" class="race-list"></div>' +
+          '<p class="about">Friends need to be signed in to claude.ai and invited to this game (Share → add them by email). People with just the public link can play, but can’t join races.</p>' +
+        '</section>' +
+        '<section id="raceIn" hidden>' +
+          '<div class="race-code"><small>Room code</small><b id="raceCodeShow"></b></div>' +
+          '<div id="raceStatus" class="race-status"></div>' +
+          '<div id="racePlayers" class="race-list"></div>' +
+          '<div class="race-actions"><button id="raceStart" class="btn btn-play"><span>Start race</span></button><button id="raceJoinNow" class="btn btn-play" hidden><span>Join this race</span></button><button id="raceLeave" class="btn btn-alt">Leave room</button></div>' +
+        '</section></div>';
+    }
+    function render() {
+      if (sheetKind !== 'race') return;
+      const body = $('sheetBody'); if (!body.querySelector('.race')) return;
+      const noteEl = $('raceNote');
+      if (R.avail === false) {
+        noteEl.hidden = false;
+        noteEl.textContent = R.why === 'host' ? 'Live races work in the claude.ai version of this game.' : 'Live races need you to be signed in to claude.ai and invited to this game by its owner (Share → add people by email). With only the public link you can still play solo.';
+        $('raceOut').hidden = true; $('raceIn').hidden = true; return;
+      }
+      noteEl.hidden = !msg; noteEl.textContent = msg;
+      const inRoom = !!R.rm;
+      $('raceOut').hidden = inRoom; $('raceIn').hidden = !inRoom;
+      if (!inRoom) {
+        const nick = $('raceNick'); if (document.activeElement !== nick) nick.value = R.nick;
+        const list = $('raceOpen');
+        list.innerHTML = R.avail === null ? '<p class="about">Connecting…</p>' : R.open.length ? R.open.map((o) => '<button class="race-row" data-room="' + esc(o.code) + '"><b>' + esc(o.nick) + '’s race</b><span>' + o.n + (o.n === 1 ? ' player' : ' players') + ' · ' + esc(o.code) + '</span><i>Join</i></button>').join('') : '<p class="about">No open races right now. Start one and tell a friend the code.</p>';
+        return;
+      }
+      $('raceCodeShow').textContent = R.code;
+      const h = hostOf(R.players), host = !!h && h.me;
+      const live = h && h.race ? h.race : null, liveRacers = live ? R.players.filter((p) => p.rid === live.id) : [];
+      const running = liveRacers.some((p) => p.st === 'fly');
+      const inThis = live && R.rid === live.id;
+      const rows = (R.rid ? standings().concat(R.players.filter((p) => p.rid !== R.rid)) : R.players.slice().sort((a, b) => a.j - b.j));
+      $('racePlayers').innerHTML = rows.map((p, i) => {
+        const c = P.CHAR_BY_ID[p.ch], inRace = R.rid && p.rid === R.rid;
+        const status = inRace ? (p.st === 'fly' ? 'flying · ' + p.sc : 'out · ' + p.sc) : 'waiting';
+        return '<div class="race-row' + (p.me ? ' me' : '') + '">' + (inRace ? '<em>' + (i + 1) + '</em>' : '') + '<img src="' + spriteURL(c.sprite) + '" alt=""><b>' + esc(p.nick) + (p.me ? ' (you)' : '') + (h && p.peer === h.peer ? ' \u{1F451}' : '') + '</b><span>' + status + '</span></div>';
+      }).join('');
+      const st = $('raceStatus');
+      if (inThis && finished()) { const w = standings()[0]; st.textContent = w.me ? 'You won! \u{1F3C6}' : w.nick + ' wins with ' + w.sc + '!'; }
+      else if (inThis) st.textContent = 'Race on… ' + liveRacers.filter((p) => p.st === 'fly').length + ' still flying';
+      else if (running) st.textContent = 'A race is in progress. Jump in on the same course, or wait for the next one.';
+      else st.textContent = R.players.length < 2 ? 'Waiting for friends to join… tell them the code.' : host ? R.players.length + ' players here. Ready when you are!' : 'Waiting for ' + (h ? h.nick : 'the host') + ' to start…';
+      const startBtn = $('raceStart');
+      startBtn.hidden = !host || (inThis && !finished()) || running;
+      startBtn.disabled = R.players.length < 2;
+      startBtn.querySelector('span').textContent = R.rid && finished() ? 'Rematch' : 'Start race';
+      $('raceJoinNow').hidden = !(live && !inThis && running);
+    }
+    function onClick(e) {
+      const id = e.target.closest('button') && e.target.closest('button').id, row = e.target.closest('[data-room]');
+      if (row) { Sound.click(); setNick($('raceNick').value); join(row.dataset.room); return true; }
+      if (id === 'raceCreate') { Sound.click(); setNick($('raceNick').value); msg = ''; join('camp-' + (1000 + Math.floor(Math.random() * 9000))); return true; }
+      if (id === 'raceJoin') { Sound.click(); setNick($('raceNick').value); msg = ''; join($('raceCode').value); return true; }
+      if (id === 'raceStart') { Sound.click(); start(); return true; }
+      if (id === 'raceJoinNow') { Sound.click(); const h = hostOf(R.players); if (h && h.race) begin(h.race); return true; }
+      if (id === 'raceLeave') { Sound.click(); leave(); return true; }
+      return false;
+    }
+    return {
+      init, html, render, onClick, tick, out, draw, board, overLine, setNick,
+      get active() { return runMode === 'race' && !!R.rid; },
+      inRoom: () => !!R.rm,
+      debug: () => ({ avail: R.avail, code: R.code, rid: R.rid, host: amHost(), players: R.players.map((p) => ({ nick: p.nick, st: p.st, sc: p.sc, rid: p.rid, me: p.me })), open: R.open.slice(), finished: finished() }),
+    };
+  })();
+
   // ---------------------------------------------------------------- Lab API (kept from the original for AI playtesting)
   let lab = null;
   window.FlappyLab = {
@@ -1816,6 +2063,7 @@
     save: () => JSON.parse(JSON.stringify(save)),
     perf: () => ({ fps: fpsVal, dpr: view.dpr, quality: quality.level, particles: parts.length }),
     flap: () => primary(),
+    race: () => Race.debug(),
     bench(n = 120) { const t0 = performance.now(); for (let i = 0; i < n; i++) { updateCosmetics(1, STEP_MS); render(1, 1); } return +((performance.now() - t0) / n).toFixed(3); },
   };
 
@@ -1839,6 +2087,7 @@
     const unlock = () => { Sound.init(); if (save.settings.music) Music.start(); };
     ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
     if (save.pendingReveal.length) setTimeout(runReveals, 900);
+    Race.init();
     Cloud.init().then(() => { if (save.pendingReveal.length && mode === 'title') setTimeout(runReveals, 300); });
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ selected: save.selected }));
   }

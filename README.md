@@ -42,6 +42,8 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 - Restart is one tap from the game-over screen.
 - Every flight counts: a crash, quitting from the pause menu (Restart or Home), or closing the game mid-flight all save the flight's score, marshmallows and stats. Crash-only badges (Speedrun to the Floor, So Close) still need a real crash.
 
+**Race mode (live, different devices).** On claude.ai, players open **Race**, one starts a room (a code like `camp-4821`) and the others join from *Open races* or by typing the code. The host starts the race; everyone gets a 3-2-1 countdown and flies the **same course** (shared seed) at the same time, seeing opponents as see-through fliers with name tags at their real position on the course, plus a live scoreboard. When everyone has crashed, all devices show the same winner (highest score, then distance) and the host can start a rematch. Late arrivals can jump into a race in progress. Race flights count like any other flight. It runs entirely on the platform's live presence (no server of our own); people must be signed in to claude.ai and invited to the game (Share → by email). Visitors with only the public link can play solo but can't connect to races. Outside claude.ai the Race screen says so.
+
 **World:** parallax mountains, lake, camp cabin and pine forest; the day turns to sunset, night (stars, moon, fireflies, shooting stars, a marshmallow-stealing UFO) and dawn as you fly; hot-air balloons and geese by day. The title screen matches your real clock.
 
 **Extras:** 22 merit badges · Big Head Mode and Party Mode perks (earned with badges) · **Daily Flight**: the same course for everyone each day, racing a ghost of your best attempt · shareable flight card · poke your flier on the title screen (it has opinions; leave it alone and it falls asleep) · character-specific game-over quips · synthesized sound effects and a camp chiptune that speeds up with you · haptics where supported · reduced-motion setting · auto-pause when you switch apps · portrait-only prompt on phones turned sideways.
@@ -62,6 +64,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 | `build.js` | builds `dist/index.html` (single file) and `dist/artifact.html` (same page without the html/head/body skeleton) |
 | `test.js` | Node regression tests for engine + progression |
 | `tests/e2e.js` | Playwright browser tests with iPhone / Pixel / iPad / desktop emulation |
+| `tests/mock-room.js` | test-only stand-in for claude.ai's live room, so two pages can race like two devices |
 | `tools/make_character.py` | photo → sticker sprite pipeline (BiRefNet matting + MediaPipe hair/face segmentation) |
 
 ## Test and build
@@ -69,7 +72,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ```sh
 node test.js              # 33 engine + progression tests (no dependencies)
 npm install               # once, for Playwright
-node tests/e2e.js         # 43 browser checks against index.html
+node tests/e2e.js         # 50 browser checks against index.html (races use tests/mock-room.js: two pages as two devices)
 node build.js             # -> dist/index.html, dist/artifact.html
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```
