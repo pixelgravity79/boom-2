@@ -6,6 +6,7 @@ Rebuilt from the original *Flappy Fellas · Claude Lab* (Camp Guy / Couch Guy). 
 
 ## Play
 
+- **Public link (no sign-in):** `https://pixelgravity79.github.io/boom-2/` once GitHub Pages is on (Settings → Pages → Deploy from a branch → `main` / root). The page asks search engines not to index it.
 - **Phone / tablet / desktop:** open `index.html` from any static host, or `dist/index.html`, a single self-contained file you can even open straight from disk.
 - Local dev: `python3 -m http.server 8000`, then open `http://localhost:8000`.
 - Controls: tap, click or <kbd>Space</kbd>/<kbd>↑</kbd> to flap · <kbd>P</kbd>/<kbd>Esc</kbd> pause · <kbd>Enter</kbd> fly again.
@@ -42,7 +43,11 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 - Restart is one tap from the game-over screen.
 - Every flight counts: a crash, quitting from the pause menu (Restart or Home), or closing the game mid-flight all save the flight's score, marshmallows and stats. Crash-only badges (Speedrun to the Floor, So Close) still need a real crash.
 
-**Race mode (live, different devices).** On claude.ai, players open **Race**, one starts a room (a code like `camp-4821`) and the others join from *Open races* or by typing the code. The host starts the race; everyone gets a 3-2-1 countdown and flies the **same course** (shared seed) at the same time, seeing opponents as see-through fliers with name tags at their real position on the course, plus a live scoreboard. When everyone has crashed, all devices show the same winner (highest score, then distance) and the host can start a rematch. Late arrivals can jump into a race in progress. Race flights count like any other flight. It runs entirely on the platform's live presence (no server of our own); people must be signed in to claude.ai and invited to the game (Share → by email). Visitors with only the public link can play solo but can't connect to races. Outside claude.ai the Race screen says so.
+**Race mode (live, different devices).** Open **Race**, one player starts a room (a code like `camp-48213`) and friends join with the code. The host starts the race; everyone gets a 3-2-1 countdown and flies the **same course** (shared seed) at the same time, seeing opponents as see-through fliers with name tags at their real position on the course, plus a live scoreboard. When everyone has crashed, all devices show the same winner (highest score, then distance) and the host can start a rematch. Late arrivals can jump into a race in progress. Race flights count like any other flight.
+
+- **Public version (no sign-in):** on GitHub Pages or any normal web host, races go through a free public MQTT broker (EMQX, with HiveMQ as a fallback) using [mqtt.js](https://github.com/mqttjs/MQTT.js) loaded from jsDelivr only when the Race screen opens. Anyone with the link can race; rooms are never listed publicly, you need the code. Only nicknames, character ids, positions and scores are sent.
+- **claude.ai version:** races use claude.ai's live room, which only admits signed-in people invited to the game (Share → by email). Others are pointed to the public version.
+- The two versions can't race each other, and each keeps its own save.
 
 **World:** parallax mountains, lake, camp cabin and pine forest; the day turns to sunset, night (stars, moon, fireflies, shooting stars, a marshmallow-stealing UFO) and dawn as you fly; hot-air balloons and geese by day. The title screen matches your real clock.
 
@@ -65,14 +70,15 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 | `test.js` | Node regression tests for engine + progression |
 | `tests/e2e.js` | Playwright browser tests with iPhone / Pixel / iPad / desktop emulation |
 | `tests/mock-room.js` | test-only stand-in for claude.ai's live room, so two pages can race like two devices |
+| `tests/mqtt-broker.js` | test-only local MQTT broker standing in for the public one, so two separate browsers can race |
 | `tools/make_character.py` | photo → sticker sprite pipeline (BiRefNet matting + MediaPipe hair/face segmentation) |
 
 ## Test and build
 
 ```sh
 node test.js              # 33 engine + progression tests (no dependencies)
-npm install               # once, for Playwright
-node tests/e2e.js         # 50 browser checks against index.html (races use tests/mock-room.js: two pages as two devices)
+npm install               # once: Playwright (pinned to 1.63.0) plus a local MQTT broker for race tests
+node tests/e2e.js         # 54 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
 node build.js             # -> dist/index.html, dist/artifact.html
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```

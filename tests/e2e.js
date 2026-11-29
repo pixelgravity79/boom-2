@@ -88,8 +88,12 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       ok(await page.isVisible('#againBtn'), 'play again visible');
       await page.waitForTimeout(450);
       const t0 = Date.now();
-      await tapStage(page);
-      await page.waitForFunction(() => FlappyLab.mode() === 'play', null, { timeout: 2000 });
+      // aim for the open sky between the "tap up here" hint and the speech bubble (the panel itself doesn't restart)
+      const pt = await page.evaluate(() => { const t = document.getElementById('overTip').getBoundingClientRect(), q = document.querySelector('.bubble-quip').getBoundingClientRect(); return { x: q.left + q.width / 2, y: (t.bottom + q.top) / 2 }; });
+      const under = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.id || el.className || el.tagName) : 'none'; }, [pt.x, pt.y]);
+      await page.mouse.click(pt.x, pt.y);
+      try { await page.waitForFunction(() => FlappyLab.mode() === 'play', null, { timeout: 2000 }); }
+      catch (e) { throw new Error('tap did not restart: under finger ' + under + ', mode ' + (await page.evaluate(() => FlappyLab.mode()))); }
       ok(Date.now() - t0 < 500, 'restart took ' + (Date.now() - t0) + 'ms');
       await page.evaluate(() => FlappyLab.autopilot(false));
       await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
@@ -282,12 +286,13 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
 
   console.log('\nRace mode (two devices, simulated)');
   {
-    // outside claude.ai there is no room capability: the sheet explains instead of failing
+    // outside claude.ai races use a public relay; if it can't be reached the sheet says so and offers a retry
     const solo = await openGame(browser, url, devices['iPhone 13']);
-    await check('outside claude.ai, Race explains where it works', async () => {
+    await check('public race server unreachable: Race says so and offers Try again', async () => {
+      await solo.ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', (r) => r.abort());
       await solo.page.click('#raceBtn');
-      await solo.page.waitForSelector('#raceNote:not([hidden])', { timeout: 3000 });
-      ok((await solo.page.textContent('#raceNote')).includes('claude.ai'), await solo.page.textContent('#raceNote'));
+      await solo.page.waitForSelector('#raceRetry:not([hidden])', { timeout: 8000 });
+      ok((await solo.page.textContent('#raceNote')).includes('race server'), await solo.page.textContent('#raceNote'));
     });
     await solo.ctx.close();
     const ctx = await browser.newContext(devices['iPhone 13']);
@@ -342,6 +347,68 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     await check('race flights count as flights', async () => ok((await A.evaluate(() => FlappyLab.save().stats.runs)) >= 1));
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
     await ctx.close();
+  }
+
+  console.log('\nRace without sign-in (public server, two separate browsers)');
+  let broker = null;
+  try { broker = await require('./mqtt-broker').startBroker(); } catch (e) { console.log('  (skipped: run npm install for the local test broker)'); }
+  if (broker) {
+    const errors = [];
+    const device = async (who, dev) => {
+      const ctx = await browser.newContext(dev);
+      await ctx.addInitScript((u) => { window.FLAPPY_MQTT_URLS = [u]; }, broker.url);
+      await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+      await ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', (r) => r.fulfill({ path: path.join(ROOT, 'node_modules/mqtt/dist/mqtt.min.js'), contentType: 'text/javascript' }));
+      const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(who + ': ' + e.message));
+      await p.goto(url); await p.waitForFunction(() => window.FlappyLab && FlappyLab.mode() === 'title');
+      return { ctx, p };
+    };
+    const a = await device('A', devices['iPhone 13']), b = await device('B', devices['Pixel 7']);
+    const A = a.p, B = b.p;
+    await check('no sign-in: connects, creates a room, a friend joins by code (rooms are not listed publicly)', async () => {
+      await A.click('#raceBtn');
+      await A.waitForFunction(() => FlappyLab.race().avail === true, null, { timeout: 10000 });
+      await A.fill('#raceNick', 'Alex'); await A.click('#raceCreate');
+      await A.waitForFunction(() => FlappyLab.race().code, null, { timeout: 5000 });
+      const code = await A.evaluate(() => FlappyLab.race().code);
+      ok(/^camp-\d{5}$/.test(code), code);
+      await B.click('#raceBtn');
+      await B.waitForFunction(() => FlappyLab.race().avail === true, null, { timeout: 10000 });
+      ok(!(await B.isVisible('#raceOpenWrap')), 'no public open-races list');
+      await B.fill('#raceNick', 'Sam'); await B.fill('#raceCode', code); await B.click('#raceJoin');
+      await A.waitForFunction(() => FlappyLab.race().players.length === 2, null, { timeout: 8000 });
+      await B.waitForFunction(() => FlappyLab.race().players.length === 2, null, { timeout: 8000 });
+    });
+    await check('race: same course on both, live board, same winner, separate saves', async () => {
+      await B.waitForTimeout(1700);
+      await A.click('#raceStart');
+      await A.waitForFunction(() => FlappyLab.mode() === 'play', null, { timeout: 8000 });
+      await B.waitForFunction(() => FlappyLab.mode() === 'play', null, { timeout: 8000 });
+      await A.waitForFunction(() => FlappyLab.live().tick >= 3); await B.waitForFunction(() => FlappyLab.live().tick >= 3);
+      const ga = await A.evaluate(() => FlappyLab.live().nextPipe.gapTop), gb = await B.evaluate(() => FlappyLab.live().nextPipe.gapTop);
+      ok(ga === gb, ga + ' vs ' + gb);
+      await A.evaluate(() => FlappyLab.autopilot(true)); await B.evaluate(() => FlappyLab.autopilot(true));
+      await A.waitForTimeout(2500);
+      ok((await A.textContent('#raceBoard')).includes('Sam'), 'board shows the friend');
+      await B.evaluate(() => FlappyLab.autopilot(false));
+      await B.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
+      const bs = await B.evaluate(() => FlappyLab.live().score);
+      await A.waitForFunction((k) => FlappyLab.live().score >= k + 1, bs, { timeout: 60000 });
+      await A.evaluate(() => FlappyLab.autopilot(false));
+      await A.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
+      await A.waitForFunction(() => FlappyLab.race().finished, null, { timeout: 8000 });
+      await B.waitForFunction(() => FlappyLab.race().finished, null, { timeout: 8000 });
+      await A.waitForSelector('#raceStatus', { timeout: 4000 }); await B.waitForSelector('#raceStatus', { timeout: 4000 });
+      ok((await A.textContent('#raceStatus')).includes('You won'), await A.textContent('#raceStatus'));
+      ok((await B.textContent('#raceStatus')).includes('Alex wins'), await B.textContent('#raceStatus'));
+      ok((await A.evaluate(() => FlappyLab.save().stats.runs)) === 1 && (await B.evaluate(() => FlappyLab.save().stats.runs)) === 1, 'each device saved its own flight');
+    });
+    await check('leaving the room tells the other player', async () => {
+      await B.click('#raceLeave');
+      await A.waitForFunction(() => FlappyLab.race().players.length === 1, null, { timeout: 8000 });
+    });
+    await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
+    await a.ctx.close(); await b.ctx.close(); await broker.close();
   }
 
   console.log('\nSecret flier');

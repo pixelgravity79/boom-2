@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1d1442">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2893,7 +2894,92 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     applySettings();
   }
 
-  // ---------------------------------------------------------------- live races between devices (claude.ai `room` capability)
+  // ---------------------------------------------------------------- public race transport (outside claude.ai)
+  // No accounts and no sign-in: race status goes through a free public MQTT broker (a tiny message relay).
+  // It offers the same small API the Race code uses from claude.ai's room: presence, peers, onPeers, join, leave.
+  // Only nicknames, character ids, positions and scores are sent.
+  const PUBLIC_SITE = 'https://pixelgravity79.github.io/boom-2/';
+  const MQTT_LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js';
+  const MQTT_NS = 'flappyfellas-q7x2/v1/';
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      if (window.mqtt) { res(); return; }
+      const sc = document.createElement('script'); sc.src = src; sc.async = true;
+      sc.onload = () => (window.mqtt ? res() : rej(new Error('no mqtt'))); sc.onerror = () => rej(new Error('load failed'));
+      document.head.append(sc);
+    });
+  }
+  function tryBroker(url) {
+    return new Promise((res, rej) => {
+      const c = window.mqtt.connect(url, { clientId: 'ff_' + Math.random().toString(36).slice(2, 12), clean: true, keepalive: 30, connectTimeout: 7000, reconnectPeriod: 0 });
+      const t = setTimeout(() => { c.end(true); rej(new Error('timeout')); }, 8000);
+      c.once('connect', () => { clearTimeout(t); c.options.reconnectPeriod = 2500; res(c); });
+      c.once('error', (e) => { clearTimeout(t); c.end(true); rej(e); });
+    });
+  }
+  async function connectPublicRoom() {
+    await loadScript(MQTT_LIB);
+    const brokers = Array.isArray(window.FLAPPY_MQTT_URLS) ? window.FLAPPY_MQTT_URLS : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+    for (const url of brokers) { try { return publicRoom(await tryBroker(url)); } catch (e) { /* next broker */ } }
+    throw new Error('no broker reachable');
+  }
+  function publicRoom(client) {
+    const me = 'p' + Math.random().toString(36).slice(2, 12), rooms = new Map();
+    const freezeObj = (o) => Object.freeze(Object.assign({}, o));
+    client.on('message', (topic, buf) => {
+      const st = rooms.get(topic.slice(MQTT_NS.length)); if (!st) return;
+      let m; try { m = JSON.parse(String(buf)); } catch (e) { return; }
+      if (!m || typeof m.p !== 'string' || m.p.length > 24 || m.p === me) return;
+      if (m.t === 'bye') { if (st.others.delete(m.p)) st.fire(); return; }
+      const presence = m.s && typeof m.s === 'object' && !Array.isArray(m.s) ? m.s : {};
+      st.others.set(m.p, { presence, at: Date.now() }); st.fire();
+      if (m.t === 'hello') st.send('pres');
+    });
+    // after a dropped connection the broker forgets subscriptions (clean session): re-subscribe and say hello
+    client.on('connect', () => { for (const st of rooms.values()) client.subscribe(MQTT_NS + st.name, () => st.send('hello')); });
+    setInterval(() => {
+      const t = Date.now();
+      for (const st of rooms.values()) {
+        let gone = false;
+        for (const [p, v] of st.others) if (t - v.at > 9000) { st.others.delete(p); gone = true; }
+        if (gone) st.fire();
+        if (t - st.sentAt > 2500) st.send('pres'); // heartbeat
+      }
+    }, 1000);
+    window.addEventListener('pagehide', () => { for (const st of rooms.values()) st.send('bye'); });
+    function open(name) {
+      const st = { name, mine: {}, mineAt: Date.now(), others: new Map(), handlers: new Set(), snapshot: Object.freeze([]), sentAt: 0, pend: 0, fireT: 0 };
+      st.send = (kind) => { st.sentAt = Date.now(); if (client.connected) client.publish(MQTT_NS + name, JSON.stringify(kind === 'bye' ? { p: me, t: 'bye' } : { p: me, t: kind, s: st.mine })); };
+      st.snap = () => {
+        const arr = [Object.freeze({ peer: me, by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: freezeObj(st.mine), updatedAt: st.mineAt })];
+        for (const [peer, v] of st.others) arr.push(Object.freeze({ peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: freezeObj(v.presence), updatedAt: v.at }));
+        return (st.snapshot = Object.freeze(arr));
+      };
+      st.fire = () => { if (st.fireT) return; st.fireT = setTimeout(() => { st.fireT = 0; const peers = st.snap(); for (const h of st.handlers) h({ peers, joined: [], left: [], updated: [] }); }, 30); };
+      st.api = {
+        name,
+        presence(patch) {
+          for (const k of Object.keys(patch)) { if (patch[k] === null) delete st.mine[k]; else st.mine[k] = patch[k]; }
+          st.mineAt = Date.now();
+          const wait = 60 - (Date.now() - st.sentAt); // at most ~16 updates a second per room
+          if (wait <= 0) st.send('pres'); else if (!st.pend) st.pend = setTimeout(() => { st.pend = 0; st.send('pres'); }, wait);
+          st.fire();
+          return Promise.resolve();
+        },
+        peers: () => st.snapshot,
+        onPeers(h) { st.handlers.add(h); setTimeout(() => h({ peers: st.snap(), joined: [], left: [], updated: [] }), 0); return () => st.handlers.delete(h); },
+        connected: () => client.connected,
+        leave() { st.send('bye'); client.unsubscribe(MQTT_NS + name); rooms.delete(name); st.handlers.clear(); return Promise.resolve(); },
+      };
+      rooms.set(name, st);
+      client.subscribe(MQTT_NS + name, () => st.send('hello'));
+      return st;
+    }
+    const lobby = open('lobby');
+    return Object.assign({}, lobby.api, { isPublic: true, join: async (name) => (rooms.get(name) || open(name)).api });
+  }
+
+  // ---------------------------------------------------------------- live races between devices (claude.ai `room` capability, or the public relay above)
   // Everything travels in presence (no event topics), so every viewer the platform admits can race.
   // Presence in a race room: { ff:1, nick, ch, j (join time), st: wait|fly|out, rid, d (distance), y, sc, race? (host only: {id, seed}) }
   const Race = (() => {
@@ -2923,11 +3009,23 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
 
     async function init() {
       R.nick = clean(lsGet(NICK_KEY)) || '';
-      if (!window.claude || typeof window.claude.use !== 'function') { R.avail = false; R.why = 'host'; return; }
+      // outside claude.ai: race through the public relay, connecting only when someone opens the Race screen
+      if (!window.claude || typeof window.claude.use !== 'function') { R.pub = true; R.avail = null; return; }
       try { R.room = await window.claude.use('room'); } catch (e) { R.room = null; }
       if (!R.room) { R.avail = false; R.why = 'room'; render(); return; }
       R.avail = true;
       if (!R.nick) { try { const u = await window.claude.use('user'); const me = u && (await u.me()); if (me && me.name) R.nick = clean(me.name.split(/\s+/)[0]); } catch (e) { /* no name */ } }
+      attachLobby();
+      render();
+    }
+    async function connectPublic() {
+      if (R.connecting || R.room) return;
+      R.connecting = true; R.avail = null; R.why = ''; render();
+      try { R.room = await connectPublicRoom(); R.avail = true; attachLobby(); }
+      catch (e) { R.room = null; R.avail = false; R.why = 'server'; }
+      R.connecting = false; render();
+    }
+    function attachLobby() {
       R.room.onPeers((ch) => {
         R.open = [];
         for (const p of ch.peers) {
@@ -2938,7 +3036,6 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
         }
         render();
       }, (e) => { R.avail = false; R.why = e && e.code; render(); });
-      render();
     }
 
     async function join(code) {
@@ -2969,7 +3066,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
         R.lastRace = h.race.id;
         if (settled && $('reveal').hidden && (mode === 'title' || mode === 'over' || mode === 'ready')) begin(h.race);
       }
-      if (R.room) {
+      if (R.room && !R.pub) { // the public relay never advertises rooms: you need the code
         const hosting = h && h.me, open = hosting && !(h.race && R.players.some((p) => p.rid === h.race.id && p.st === 'fly'));
         R.room.presence(hosting ? { ffh: R.code, open: !!open, n: R.players.length, nick: R.nick } : { ffh: null, open: null }).catch(() => {});
       }
@@ -3049,13 +3146,15 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     function html() {
       return '<div class="race">' +
         '<div id="raceNote" class="race-note" hidden></div>' +
+        '<p id="racePublic" class="about" hidden>No sign-in needed on the public version: <a href="' + PUBLIC_SITE + '" target="_blank" rel="noopener">' + PUBLIC_SITE.replace(/^https:\/\//, '').replace(/\/$/, '') + '</a></p>' +
+        '<button id="raceRetry" class="btn btn-alt" hidden>Try again</button>' +
         '<section id="raceOut">' +
           '<p class="sheet-sub">Race friends on their own phones: everyone flies the same course at the same time, and you can see each other.</p>' +
           '<label class="race-field"><span>Your name</span><input id="raceNick" maxlength="16" autocomplete="nickname" placeholder="Your name"></label>' +
           '<button class="btn btn-play" id="raceCreate"><span>Start a race room</span></button>' +
           '<div class="race-join"><input id="raceCode" placeholder="Room code, like camp-4821" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn btn-alt" id="raceJoin">Join</button></div>' +
-          '<h3 class="set-h">Open races</h3><div id="raceOpen" class="race-list"></div>' +
-          '<p class="about">Friends need to be signed in to claude.ai and invited to this game (Share → add them by email). People with just the public link can play, but can’t join races.</p>' +
+          '<div id="raceOpenWrap"><h3 class="set-h">Open races</h3><div id="raceOpen" class="race-list"></div></div>' +
+          '<p id="raceAbout" class="about"></p>' +
         '</section>' +
         '<section id="raceIn" hidden>' +
           '<div class="race-code"><small>Room code</small><b id="raceCodeShow"></b></div>' +
@@ -3067,13 +3166,19 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     function render() {
       if (sheetKind !== 'race') return;
       const body = $('sheetBody'); if (!body.querySelector('.race')) return;
+      if (R.pub && R.avail === null && !R.connecting && !R.room) { connectPublic(); return; }
       const noteEl = $('raceNote');
+      $('racePublic').hidden = true; $('raceRetry').hidden = true;
       if (R.avail === false) {
         noteEl.hidden = false;
-        noteEl.textContent = R.why === 'host' ? 'Live races work in the claude.ai version of this game.' : 'Live races need you to be signed in to claude.ai and invited to this game by its owner (Share → add people by email). With only the public link you can still play solo.';
+        if (R.why === 'server') { noteEl.textContent = 'Couldn’t reach the race server (it’s a free public one). Check your internet, then try again.'; $('raceRetry').hidden = false; }
+        else { noteEl.textContent = 'Races on claude.ai need you to be signed in and invited to this game (Share → add people by email).'; $('racePublic').hidden = false; }
         $('raceOut').hidden = true; $('raceIn').hidden = true; return;
       }
       noteEl.hidden = !msg; noteEl.textContent = msg;
+      $('raceOpenWrap').hidden = !!R.pub; // on the public relay, rooms are private: you need the code
+      $('raceAbout').textContent = R.pub ? 'Anyone with this game’s link can race, no sign-in. Tell friends your room code: anyone who knows it can join. Names, positions and scores go through a free public server.' : 'Friends need to be signed in to claude.ai and invited to this game (Share → add them by email). No sign-in needed on the public version: ' + PUBLIC_SITE;
+      if (R.pub && R.avail === null) { noteEl.hidden = false; noteEl.textContent = 'Connecting to the race server…'; }
       const inRoom = !!R.rm;
       $('raceOut').hidden = inRoom; $('raceIn').hidden = !inRoom;
       if (!inRoom) {
@@ -3107,7 +3212,8 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     function onClick(e) {
       const id = e.target.closest('button') && e.target.closest('button').id, row = e.target.closest('[data-room]');
       if (row) { Sound.click(); setNick($('raceNick').value); join(row.dataset.room); return true; }
-      if (id === 'raceCreate') { Sound.click(); setNick($('raceNick').value); msg = ''; join('camp-' + (1000 + Math.floor(Math.random() * 9000))); return true; }
+      if (id === 'raceCreate') { Sound.click(); setNick($('raceNick').value); msg = ''; join('camp-' + (R.pub ? 10000 + Math.floor(Math.random() * 90000) : 1000 + Math.floor(Math.random() * 9000))); return true; }
+      if (id === 'raceRetry') { Sound.click(); R.avail = null; R.why = ''; connectPublic(); return true; }
       if (id === 'raceJoin') { Sound.click(); setNick($('raceNick').value); msg = ''; join($('raceCode').value); return true; }
       if (id === 'raceStart') { Sound.click(); start(); return true; }
       if (id === 'raceJoinNow') { Sound.click(); const h = hostOf(R.players); if (h && h.race) begin(h.race); return true; }
