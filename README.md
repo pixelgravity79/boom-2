@@ -6,7 +6,7 @@ Rebuilt from the original *Flappy Fellas · Claude Lab* (Camp Guy / Couch Guy). 
 
 ## Play
 
-- **Public link (no sign-in):** `https://pixelgravity79.github.io/boom-2/` once GitHub Pages is on (Settings → Pages → Deploy from a branch → `main` / root). The page asks search engines not to index it.
+- **Public link (no sign-in):** https://pixelgravity79.github.io/boom-2/ (GitHub Pages, published from `claude/flappy-bird-overhaul-34s0pc` / root). The page asks search engines not to index it; mistyped paths land on `404.html`, which sends people to the game.
 - **Phone / tablet / desktop:** open `index.html` from any static host, or `dist/index.html`, a single self-contained file you can even open straight from disk.
 - Local dev: `python3 -m http.server 8000`, then open `http://localhost:8000`.
 - Controls: tap, click or <kbd>Space</kbd>/<kbd>↑</kbd> to flap · <kbd>P</kbd>/<kbd>Esc</kbd> pause · <kbd>Enter</kbd> fly again.
