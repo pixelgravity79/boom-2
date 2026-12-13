@@ -12,10 +12,10 @@ const ICONS = {
 };
 
 const DEATHS = {
-  car: { title: 'SPLAT!', quips: ['Should have looked both ways.', 'Bro did NOT look both ways.', 'Flat as a pancake. A very handsome pancake.', 'That car did not brake for poultry.', 'Squashed. The beanie survived, at least.', 'Certified poultry moment.'] },
-  train: { title: 'TOOT TOOT!', quips: ['That train had places to be.', 'The bells were ringing for a reason.', 'Next stop: the great coop in the sky.', 'He really thought he had that.'] },
-  splash: { title: 'SPLASH!', quips: ["Can't swim. Never could.", 'Chickens and rivers: not friends.', 'The beanie is not waterproof.', 'One more hop, he said.'] },
-  swept: { title: 'SWEPT AWAY!', quips: ['Rode that log a bit too long.', 'Off to see the ocean, apparently.', 'He has left the premises.'] },
+  car: { title: 'SPLAT!', quips: ['Should have looked both ways.', 'Bro did NOT look both ways.', 'Flat as a pancake. A very handsome pancake.', 'That car did not brake for poultry.', { t: 'Squashed. The beanie survived, at least.', hat: true }, 'Certified poultry moment.'] },
+  train: { title: 'TOOT TOOT!', quips: ['That train had places to be.', 'The bells were ringing for a reason.', 'Next stop: the great coop in the sky.', 'Really thought they had that one.'] },
+  splash: { title: 'SPLASH!', quips: ["Can't swim. Never could.", 'Chickens and rivers: not friends.', { t: 'The beanie is not waterproof.', hat: true }, '"One more hop," they said.'] },
+  swept: { title: 'SWEPT AWAY!', quips: ['Rode that log a bit too long.', 'Off to see the ocean, apparently.', 'Has left the premises.'] },
   eagle: { title: 'POUNCED!', quips: ['The dog wanted to play.', 'Caught by the fluffiest predator.', 'Good dog. Bad timing.', 'Should have kept hopping.', 'Pinned. Licked. Defeated.'] },   // the chaser is a dog
 };
 
@@ -54,7 +54,7 @@ export class UI {
     this.lastScore = -1;
   }
 
-  setPortrait(url) { this.portraitUrl = url; this.el.portrait.src = url; }
+  setPortrait(url, hat = true) { this.portraitUrl = url; this.el.portrait.src = url; this.wearingHat = hat; }
   setDogPortrait(url) { this.dogPortraitUrl = url; }
   loaded() { this.el.loading.classList.add('gone'); setTimeout(() => this.el.loading.remove(), 400); }
 
@@ -70,6 +70,7 @@ export class UI {
     this.el.trophies.classList.toggle('hidden', screen !== 'trophies');
     this.el.versus.classList.toggle('hidden', screen !== 'versus');
     this.el.lobby.classList.toggle('hidden', screen !== 'lobby');
+    document.body.classList.toggle('in-play', screen === 'play' || screen === 'countdown');   // banners drop to the bottom
     if (screen !== 'countdown') this.countdown(null);
     this.el.pause.classList.toggle('hidden', screen !== 'pause');
     this.el.over.classList.toggle('hidden', screen !== 'over');
@@ -147,14 +148,15 @@ export class UI {
   }
 
   /** Small achievement banner during play; queued so several never overlap. */
-  banner(title, sub) {
-    this.bannerQueue.push([title, sub]);
+  banner(title, sub, keep = false) {
+    this.bannerQueue.push([title, sub, keep]);
     if (!this.bannerBusy) this.nextBanner();
   }
   nextBanner() {
     const item = this.bannerQueue.shift();
     if (!item) { this.bannerBusy = false; return; }
     this.bannerBusy = true;
+    this.bannerKeep = item[2];
     const b = this.el.banner;
     b.textContent = '';
     b.append(el('span', 'trophy'), el('b', '', item[0]), el('small', '', item[1]));
@@ -184,7 +186,12 @@ export class UI {
     const d = DEATHS[kind] || DEATHS.car;
     this.el.portrait.src = kind === 'eagle' && this.dogPortraitUrl ? this.dogPortraitUrl : this.portraitUrl;   // the dog gets its moment
     this.el['over-title'].textContent = d.title;
-    this.el.quip.textContent = d.quips[Math.floor(Math.random() * d.quips.length)];
+    const quips = d.quips.filter((q) => typeof q === 'string' || (q.hat && this.wearingHat));   // beanie jokes only for beanie wearers
+    const q = quips[Math.floor(Math.random() * quips.length)];
+    this.el.quip.textContent = typeof q === 'string' ? q : q.t;
+    // the card lists what this run unlocked, so drop achievement banners still waiting (keep a secret-character one)
+    this.bannerQueue = this.bannerQueue.filter((b) => b[2]);
+    if (this.bannerBusy && !this.bannerKeep) this.el.banner.classList.remove('show');
     this.el['over-score'].textContent = score;
     this.el['over-best'].textContent = best;
     this.el['over-corn'].textContent = '+' + corn;

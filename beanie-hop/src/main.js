@@ -124,10 +124,20 @@ async function start(hot = {}) {
   });
   ui.setToggles(save.sfx, save.music);
   ui.setDogPortrait(dogPortrait);
+  // on the title screen, stand the chicken in the free space between the logo and the buttons
+  const frameTitle = () => {
+    const top = document.querySelector('#title .logo').getBoundingClientRect().bottom;
+    const bottom = document.querySelector('#title .title-bottom').getBoundingClientRect().top;
+    const h = window.innerHeight || 1;
+    if (top > 0 && bottom > top) renderer.titleFocus = Math.min(0.75, Math.max(0.35, ((top + bottom) / 2 + 0.06 * h) / h));
+  };
+  window.addEventListener('resize', () => setTimeout(frameTitle, 50));
+  requestAnimationFrame(frameTitle);
+  setTimeout(frameTitle, 600);   // after the logo font loads
 
   function wear(id) {
     renderer.setCharacter(chars[id]);
-    ui.setPortrait(chars[id].portrait);
+    ui.setPortrait(chars[id].portrait, id === 'beanie' || id === 'pompom');
   }
   wear(save.selected);
 
@@ -316,7 +326,7 @@ async function start(hot = {}) {
     save.hops += game.hops;
     const late = checkAchievements(save, run);
     for (const a of late) runUnlocked.push(a);
-    for (const id of unlockSecrets(save)) ui.banner('Secret character!', characterInfo(id).name + ' is in Characters');
+    for (const id of unlockSecrets(save)) ui.banner('Secret character!', characterInfo(id).name + ' is in Characters', true);
     store.save(save);
     overTimer = kind === 'eagle' ? 1.35 : kind === 'train' ? 1.1 : 0.85;
     if (vs && vs.kind === 'live') { reportRace(true); vs.outAt = performance.now(); }

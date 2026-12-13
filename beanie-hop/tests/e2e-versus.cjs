@@ -14,7 +14,8 @@ const shots = process.env.SHOTS;
   const html = fs.readFileSync(path.join(__dirname, '..', 'dist', 'index.html'));
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html); }).listen(0);
   const url = `http://127.0.0.1:${server.address().port}/?low`;   // lowest quality: two game tabs share one software GPU here
-  const phone = { viewport: { width: 390, height: 720 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
+  const [vw, vh] = (process.env.VIEW || '390x720').split('x').map(Number);   // VIEW=375x667 for a small phone
+  const phone = { viewport: { width: vw, height: vh }, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const fake = fs.readFileSync(path.join(__dirname, 'fake-room-browser.js'), 'utf8');
   const errors = [];
