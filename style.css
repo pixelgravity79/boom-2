@@ -38,6 +38,9 @@ img{-webkit-user-drag:none;user-select:none}
 .icon-btn{width:46px;height:46px;border-radius:14px;border:3px solid var(--ink);background:#ffffffe6;display:grid;place-items:center;padding:0;box-shadow:0 4px 0 var(--ink)}
 .icon-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .icon-btn svg{width:22px;height:22px;fill:var(--ink)}
+.icon-btn .i-back{display:none;fill:none;stroke:var(--ink);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn.back .i-pause{display:none}
+.icon-btn.back .i-back{display:block}
 .icon-btn.dark svg{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}
 .chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;font-family:var(--fd);font-size:16px;color:#fff;background:var(--ink);border:2px solid #ffffff55;white-space:nowrap}
 .chip b{font-weight:400;color:var(--sun)}
@@ -327,5 +330,5 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
 .rm *,.rm *::before,.rm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 @media (prefers-reduced-motion:reduce){.logo-a,.logo-b,.rays,.btn-play.breathe,.tcard.legend::after{animation:none!important}}
 @media (max-height:640px){.btn-play{min-height:58px;font-size:28px}.tile{height:58px}.logo{width:min(70%,270px)}.panel{padding:14px}.medal{width:70px;height:70px}.os b{font-size:34px}}
-@media (max-width:400px){.title{padding-left:max(9px,var(--sl));padding-right:max(9px,var(--sr))}.menu-row{gap:5px}.tile{font-size:12px;letter-spacing:-.01em;border-width:2.5px}.tile svg{width:22px;height:22px}.best-row{gap:6px}.best-row .chip{font-size:14px;padding:0 9px;height:30px;gap:4px}}
+@media (max-width:400px){.cards .cslot:not(.wide) .tc-name{font-size:16px;padding-left:5px;padding-right:5px}.panel-share .btn-play{font-size:19px;padding:8px 12px}.title{padding-left:max(9px,var(--sl));padding-right:max(9px,var(--sr))}.menu-row{gap:5px}.tile{font-size:12px;letter-spacing:-.01em;border-width:2.5px}.tile svg{width:22px;height:22px}.best-row{gap:6px}.best-row .chip{font-size:14px;padding:0 9px;height:30px;gap:4px}}
 @media (max-width:350px){.menu-row{gap:6px}.tile{font-size:13px}.row3 .btn{font-size:15px}}

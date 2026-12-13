@@ -695,6 +695,11 @@
     for (const k of ['title', 'ready', 'over', 'pause']) screens[k].hidden = k !== name;
     screens.hud.hidden = !(name === 'play' || name === 'ready' || name === 'pause' || name === 'countdown' || name === 'dying');
     if (name === 'ready') { screens.hud.hidden = false; }
+    // the corner button pauses in flight, goes back to the menu before takeoff, and hides during countdowns
+    const pb = $('pauseBtn');
+    pb.hidden = !(name === 'play' || name === 'ready');
+    pb.classList.toggle('back', name === 'ready');
+    pb.setAttribute('aria-label', name === 'ready' ? 'Back to menu' : 'Pause');
   }
   function setMode(m) {
     mode = m; stateAt = now();
@@ -954,7 +959,7 @@
     let q = P.quip(run, save, info);
     if (recentScores.length >= 5 && recentScores.slice(-5).every((v) => v < 3)) q = ['Deep breaths. Pipes can smell fear.', 'Tiny taps. Trust the flap.', 'Try tapping a little later. Gravity is your friend.'][Math.floor(Math.random() * 3)];
     $('quip').textContent = q;
-    $('overTip').textContent = 'Tap anywhere up here to fly again';
+    $('overTip').textContent = run.mode === 'race' ? 'Tap up here to open the race room' : 'Tap anywhere up here to fly again';
     if (info.achievements.length) setTimeout(() => Sound.badge(), 500);
     info.perks.forEach((p) => toast('Perk unlocked', p.title + ' (Settings)', '✨'));
     // the flier springs back up, dizzy, and "says" the quip from the space above the bubble
@@ -1426,7 +1431,7 @@
       if (e.target && e.target.tagName === 'BUTTON' && mode !== 'play') return;
       primary();
     } else if (e.code === 'Enter' && mode === 'over' && !(e.target && e.target.tagName === 'BUTTON')) restart();
-    else if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
+    else if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); else if (mode === 'ready' && e.code === 'Escape') goTitle(); }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (mode === 'play') pause(); Music.stop(); }
@@ -1437,6 +1442,7 @@
   function pause() {
     if (mode !== 'play') return;
     setMode('paused');
+    $('restartBtn').textContent = runMode === 'race' ? 'Race room' : 'Restart';
     $('pSfx').checked = save.settings.sfx; $('pMusic').checked = save.settings.music;
     syncTogs($('pause'));
   }
@@ -1456,7 +1462,7 @@
     };
     tick();
   }
-  $('pauseBtn').addEventListener('click', () => { Sound.click(); pause(); });
+  $('pauseBtn').addEventListener('click', () => { Sound.click(); if (mode === 'ready') goTitle(); else pause(); });
   $('resumeBtn').addEventListener('click', () => { Sound.click(); resume(); });
   $('restartBtn').addEventListener('click', () => {
     Sound.click(); quitFlight();
@@ -1626,7 +1632,7 @@
   function slotHTML(ch) {
     const owned = save.unlocked.includes(ch.id), isSel = ch.id === save.selected, shop = P.isShop(ch);
     const locked = !owned && !shop; // shop fliers are shown in full: you get to see what you're buying
-    let h = '<div class="cslot' + (ch.legendary ? ' wide' : '') + '" style="position:relative">';
+    let h = '<div class="cslot' + (ch.legendary || ch.secret ? ' wide' : '') + '" style="position:relative">';
     if (sessionNew.chars.has(ch.id)) h += '<span class="new-tag">New!</span>';
     const label = owned ? ch.name : shop ? ch.name + ', costs ' + ch.cost + ' marshmallows' : ch.secret ? 'Secret flier, earn every badge' : 'Locked flier, score ' + ch.unlockAt;
     h += '<button class="tcard-btn" data-char="' + ch.id + '" style="all:unset;display:block;cursor:pointer" aria-label="' + label + '">' + cardHTML(ch, { locked, selected: isSel, price: shop && !owned }) + '</button>';
@@ -1679,8 +1685,9 @@
     h += '<div class="set-box">';
     for (const p of P.PERKS) { const ok = P.perkUnlocked(save, p.id); h += '<label class="tog' + (ok ? '' : ' locked') + '"><input type="checkbox" data-set="' + p.id + '"' + (save.settings[p.id] && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>' + p.title + '<small>' + (ok ? p.desc : 'Earn ' + p.needs + ' badges to unlock') + '</small></span></label>'; }
     h += '<label class="tog"><input type="checkbox" data-fps' + (fpsShow ? ' checked' : '') + '><span>Show FPS<small>Frame-rate meter for the curious</small></span></label></div>';
-    h += '<h3 class="set-h">How to play</h3><p class="about">Tap, click or press <b>Space</b> to flap. Fly through the gaps. <b>Only your face counts</b> for crashes; the hair is decorative. Golden marshmallows are <b>+1</b> and go in your bank to buy shop fliers, bubbles save you from one crash, bobbing teal pipes move, and purple chompers bite. A new flier unlocks every <b>50 points</b>. <b>Daily Flight</b> is the same course for everyone each day, with a ghost of your best try.</p>';
-    h += '<h3 class="set-h">Your progress</h3><p class="about">' + save.stats.runs + ' flights · ' + save.stats.totalScore + ' total points · ' + save.stats.mallows + ' marshmallows · ' + Math.round(save.stats.ticks / 3600) + ' min airborne (every flight counts, even ones you quit). Saved on this device' + (Cloud.ref ? ' and to your Claude account' : '') + '.</p>';
+    h += '<h3 class="set-h">How to play</h3><p class="about">Tap, click or press <b>Space</b> to flap. Fly through the gaps. <b>Only your face counts</b> for crashes; the hair is decorative. Golden marshmallows are <b>+1</b> and go in your bank to buy shop fliers, bubbles save you from one crash, bobbing teal pipes move, and purple chompers bite. A new flier unlocks every <b>50 points</b>. <b>Daily Flight</b> is the same course for everyone each day, with a ghost of your best try. <b>Race</b> lets friends fly the same course at the same time on their own phones.</p>';
+    const n = (v) => v.toLocaleString(), mins = Math.floor(save.stats.ticks / 3600), air = mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins > 0 ? mins + ' min' : 'under a minute';
+    h += '<h3 class="set-h">Your progress</h3><p class="about">' + n(save.stats.runs) + (save.stats.runs === 1 ? ' flight' : ' flights') + ' · ' + n(save.stats.totalScore) + ' total points · ' + n(save.stats.mallows) + ' marshmallows collected · ' + air + ' in the air. Every flight counts, even ones you quit. Saved on this device' + (Cloud.ref ? ' and to your Claude account' : '') + '.</p>';
     h += '<div class="danger-row"><button class="btn btn-danger" id="resetBtn">Reset progress</button></div>';
     return h;
   }
@@ -1698,6 +1705,11 @@
     save.settings[key] = t.checked; persist(); applySettings();
     if (key === 'bigHead') buildSprites();
     Sound.click(); syncTogs($('sheetBody'));
+  });
+  $('sheetBody').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'raceCode') { e.preventDefault(); $('raceJoin').click(); }
+    else if (e.target.id === 'raceNick') { e.preventDefault(); e.target.blur(); }
   });
   $('sheetBody').addEventListener('click', (e) => {
     if (sheetKind === 'race' && Race.onClick(e)) return;

@@ -78,7 +78,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ```sh
 node test.js              # 33 engine + progression tests (no dependencies)
 npm install               # once: Playwright (pinned to 1.63.0) plus a local MQTT broker for race tests
-node tests/e2e.js         # 54 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
+node tests/e2e.js         # 56 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
 node build.js             # -> dist/index.html, dist/artifact.html
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```

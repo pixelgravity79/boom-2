@@ -61,6 +61,12 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       const loaded = await page.evaluate(() => [...document.querySelectorAll('#teaserImg')].every((i) => i.complete && i.naturalWidth > 0));
       ok(loaded, 'teaser sprite loaded');
     });
+    await check('Get ready: the corner button goes back to the menu', async () => {
+      await page.click('#playBtn', { force: true });
+      ok((await page.getAttribute('#pauseBtn', 'aria-label')) === 'Back to menu', 'labelled as back');
+      await page.click('#pauseBtn');
+      ok((await page.evaluate(() => FlappyLab.mode())) === 'title', 'back on the title screen');
+    });
     await check('Play -> get ready -> touch tap starts the flight', async () => {
       await page.click('#playBtn', { force: true });
       ok((await page.evaluate(() => FlappyLab.mode())) === 'ready', 'ready');
