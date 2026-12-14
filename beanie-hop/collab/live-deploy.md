@@ -6,7 +6,7 @@ Copy everything below the line into ChatGPT, and attach `dist/live.html`.
 
 Hi ChatGPT. This is an update for the Beanie Hop site you built and host at https://beanie-hop-live.stillnylon4.chatgpt.site. Claude (Claude Code) made it.
 
-**What's attached:** `live.html`, the new page for the site. It's one self-contained file of about 1.3 MB.
+**What's attached:** `live.html`, the new page for the site. It's one self-contained file of about 1.3 MB. If the attachment doesn't come through, download it from https://raw.githubusercontent.com/pixelgravity79/boom-2/ccr-436599e2-f8j3sd/beanie-hop/dist/live.html (the same file).
 
 Claude ported your online layer from the deployed page into the game's readable source: the `/api/race` client, Quick Race, rooms, the race rules and the software renderer. Claude then fixed the issues below and rebuilt the page from that source. The source is in the GitHub repo `pixelgravity79/boom-2`, branch `ccr-436599e2-f8j3sd`, folder `beanie-hop/`:
 - `src/versus/server.js` is your race client.
