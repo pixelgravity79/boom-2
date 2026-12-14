@@ -2,6 +2,8 @@
 // artifact's room capability). Run: node tests/versus.test.js
 import { challengeCode, parseChallenge, courseCode, newCourseSeed, raceCode, roomName, cleanNick, readPlayer, pickHost, standings, COURSE_BITS } from '../src/versus/codes.js';
 import { LiveRace } from '../src/versus/live.js';
+import { RaceServer } from '../src/versus/server.js';
+import { createRequire } from 'node:module';
 import { FakeHub, tick } from './fake-room.mjs';
 import { Game } from '../src/sim/game.js';
 
@@ -148,6 +150,126 @@ await test('a room the platform refuses is reported, not crashed on', async () =
   let code = null;
   try { await d.enter('ABCDE', { nick: 'x', char: 'beanie' }); } catch (e) { code = e.code; }
   assert(code === 'not_permitted' && !d.inRoom, 'refusal');
+});
+
+console.log('the online race server (a stand-in that speaks its protocol)');
+const { createRaceServer } = createRequire(import.meta.url)('./race-server-mock.cjs');
+/** A clock the test moves by hand, shared by the clients and the stand-in server. */
+function manualClock() {
+  let t = 1_000_000;
+  const q = [];
+  return {
+    now: () => t,
+    setTimer: (fn, ms) => { const h = { at: t + (ms || 0), fn }; q.push(h); return h; },
+    clearTimer: (h) => { const i = q.indexOf(h); if (i >= 0) q.splice(i, 1); },
+    async advance(ms) {
+      const end = t + ms;
+      for (;;) {
+        q.sort((x, y) => x.at - y.at);
+        if (!q.length || q[0].at > end) break;
+        const h = q.shift();
+        t = Math.max(t, h.at);
+        h.fn();
+        for (let i = 0; i < 4; i++) await tick();
+      }
+      t = end;
+    },
+  };
+}
+function onlinePlayer(handle, clock, name, { fail = () => null } = {}) {
+  const d = { name, starts: [], errors: [], calls: [] };
+  const request = async (body) => {
+    d.calls.push(body.action + (body.run ? '+run' : ''));
+    const f = fail(body);
+    if (f) throw Object.assign(new Error('no'), { code: f });
+    const [status, reply] = handle(body);
+    if (status >= 400 || reply.error) throw Object.assign(new Error('no'), { code: reply.error || 'offline' });
+    return JSON.parse(JSON.stringify(reply));
+  };
+  d.race = new RaceServer({ characters: CHARS, request, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+    onStart: (seed, id, deadline) => d.starts.push({ seed, id, deadline }), onChange: (v) => { d.view = v; }, onError: (c) => d.errors.push(c) });
+  return d;
+}
+await test('Quick Race: two players searching are matched, and both count down to the same moment on the same course', async () => {
+  const clock = manualClock(), handle = createRaceServer({ now: clock.now });
+  const a = onlinePlayer(handle, clock, 'A'), b = onlinePlayer(handle, clock, 'B');
+  await a.race.enter('', { nick: 'Ann', char: 'beanie', quick: true });
+  assert(a.view.quick && a.starts.length === 0 && a.view.players.length === 1, 'should be searching alone');
+  await b.race.enter('', { nick: 'Ben', char: 'curls', quick: true });
+  await clock.advance(1500);
+  for (const d of [a, b]) assert(d.starts.length === 1, d.name + ' never started: ' + JSON.stringify(d.starts));
+  assert(a.starts[0].seed === b.starts[0].seed && a.starts[0].id === b.starts[0].id, 'different races');
+  assert(Math.abs(a.starts[0].deadline - b.starts[0].deadline) < 1, 'different start times');
+  assert(b.starts[0].deadline - clock.now() > 1500, 'the countdown should still be running');
+});
+await test('rooms: make one, join by code, the host starts, runs and results reach everyone, leaving hands the room on', async () => {
+  const clock = manualClock(), handle = createRaceServer({ now: clock.now });
+  const a = onlinePlayer(handle, clock, 'A'), b = onlinePlayer(handle, clock, 'B');
+  await a.race.enter('', { nick: 'Ann', char: 'beanie', host: true });
+  const code = a.view.code;
+  assert(/^[0-9A-Z]{5}$/.test(code) && a.view.isHost, 'room ' + code);
+  await b.race.enter(code, { nick: 'Ben', char: 'redtee' });
+  await clock.advance(1000);
+  assert(a.view.players.length === 2 && !b.view.isHost, 'both in the room');
+  b.race.startRace();   // not the host: nothing happens
+  await clock.advance(1000);
+  assert(!a.starts.length, 'a guest started the race');
+  a.race.startRace();
+  await clock.advance(1000);
+  assert(a.starts.length === 1 && b.starts.length === 1 && a.starts[0].seed === b.starts[0].seed, 'the race did not start for both');
+  a.race.report({ score: 7, r: 7, x: 1, f: 'f' });
+  b.race.report({ score: 3, r: 3, x: -1, f: 'l' });
+  await clock.advance(1000);
+  assert(a.view.board.map((p) => p.nick + p.race.score).join() === 'Ann7,Ben3', 'board ' + a.view.board.map((p) => p.nick + p.race.score).join());
+  b.race.report({ score: 3, r: 3, x: -1, out: true });
+  a.race.report({ score: 9, r: 9, x: 0, out: true });
+  await clock.advance(1000);
+  assert(a.view.finished && b.view.finished && b.view.board[0].nick === 'Ann', 'results');
+  await a.race.leave();
+  await clock.advance(1500);
+  assert(b.view.isHost && b.view.players.length === 1, 'the room should pass to Ben');
+});
+await test('a wrong room code is refused with a reason the menu can show', async () => {
+  const clock = manualClock(), handle = createRaceServer({ now: clock.now });
+  const a = onlinePlayer(handle, clock, 'A');
+  let code = null;
+  try { await a.race.enter('ZZZZZ', { nick: 'Ann', char: 'beanie' }); } catch (e) { code = e.code; }
+  assert(code === 'bad_code', 'got ' + code);
+});
+await test('a dropped connection: keeps trying with back-off, shows it, and gives up after five failures', async () => {
+  const clock = manualClock(), handle = createRaceServer({ now: clock.now });
+  let down = false;
+  const a = onlinePlayer(handle, clock, 'A', { fail: (b) => (down && b.action !== 'leave' ? 'offline' : null) });
+  await a.race.enter('', { nick: 'Ann', char: 'beanie', host: true });
+  down = true;
+  await clock.advance(1500);
+  assert(a.view.connected === false && !a.errors.length, 'should show reconnecting first');
+  down = false;
+  await clock.advance(5000);
+  assert(a.view.connected === true && !a.errors.length, 'should be back');
+  down = true;
+  await clock.advance(30000);
+  assert(a.errors.length === 1, 'should give up once: ' + a.errors.join());
+});
+await test('an expired seat ends it at once; runs are only sent when they change, and nothing after being out', async () => {
+  const clock = manualClock(), handle = createRaceServer({ now: clock.now });
+  const a = onlinePlayer(handle, clock, 'A'), b = onlinePlayer(handle, clock, 'B');
+  await a.race.enter('', { nick: 'Ann', char: 'beanie', quick: true });
+  await b.race.enter('', { nick: 'Ben', char: 'beanie', quick: true });
+  await clock.advance(1000);
+  a.calls.length = 0;
+  for (let i = 0; i < 3; i++) a.race.report({ score: 1, r: 1, x: 0, f: 'f' });
+  await clock.advance(2000);
+  assert(a.calls.filter((c) => c === 'sync+run').length === 1, 'sent the same run more than once: ' + a.calls.join());
+  a.race.report({ score: 2, r: 2, x: 0, out: true });
+  a.race.report({ score: 5, r: 5, x: 0, out: false });
+  await clock.advance(2000);
+  const mine = a.view.board.find((p) => p.me);
+  assert(mine.race.out && mine.race.score === 2, 'kept reporting after being out');
+  const c = onlinePlayer(() => [410, { error: 'expired' }], clock, 'C');
+  c.race.token = 'x'; c.race.round = 0; c.race.current = { latest: 0 };
+  await c.race.poll();
+  assert(c.errors.join() === 'expired', 'expired should end the race: ' + c.errors.join());
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

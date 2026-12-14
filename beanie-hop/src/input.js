@@ -6,9 +6,11 @@ const KEYS = {
   ArrowLeft: 'l', KeyA: 'l',
   ArrowRight: 'r', KeyD: 'r',
 };
+const PRESS = { Enter: 1, NumpadEnter: 1, Space: 1 };   // keys that press the focused button
 
 export class Input {
-  /** handlers: { move(dir), press(), release(), key(code) -> true if consumed, blocked(target) -> true to ignore } */
+  /** handlers: { move(dir), press(), release(), key(code) -> true if consumed ('menu': leave it to the page),
+   *  blocked(target) -> true to ignore } */
   constructor(surface, handlers) {
     this.h = handlers;
     this.touch = null;
@@ -18,6 +20,8 @@ export class Input {
     window.addEventListener('pointerup', (e) => this.up(e), { passive: false });
     window.addEventListener('pointercancel', (e) => this.cancel(e));
     window.addEventListener('keydown', (e) => this.key(e));
+    // a button pressed with a pointer lets go of the focus, so Space goes back to hopping (Tab still reaches every button)
+    window.addEventListener('click', (e) => { const b = e.detail > 0 && e.target.closest && e.target.closest('button, a[href]'); if (b) b.blur(); }, true);
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     // iOS: stop double-tap zoom and rubber-banding on the game surface
     surface.addEventListener('touchstart', (e) => { if (!this.h.blocked(e.target)) e.preventDefault(); }, { passive: false });
@@ -66,7 +70,11 @@ export class Input {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;   // typing a name or a code
-    if (this.h.key && this.h.key(e.code, e)) { e.preventDefault(); return; }
+    if (e.code === 'Tab') return;   // keyboard users moving between buttons...
+    if (PRESS[e.code] && t && t.closest && t.closest('button, a[href]') && t.getClientRects().length) return;   // ...and pressing one
+    const used = this.h.key && this.h.key(e.code, e);
+    if (used === 'menu') return;   // a menu is open: the keys work its buttons and scroll its list, nothing hops
+    if (used) { e.preventDefault(); return; }
     const dir = KEYS[e.code];
     if (!dir || !this.enabled) return;
     e.preventDefault();

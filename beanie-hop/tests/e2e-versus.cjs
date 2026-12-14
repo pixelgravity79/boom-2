@@ -27,24 +27,22 @@ const shots = process.env.SHOTS;
     await page.waitForFunction(() => window.BeanieHop && BeanieHop.mode === 'title', null, { timeout: 30000 });
     return page;
   };
-  const die = async (page) => {   // hop once (the dog only chases after your first hop), then stand still at speed
-    await page.evaluate(() => { BeanieHop.autopilot(false); BeanieHop.move('f'); });
-    await page.waitForTimeout(400);
-    await page.evaluate(() => { BeanieHop.autopilot(false); BeanieHop.timeScale(5); });
+  const die = async (page) => {   // end this player's run now (the test hook), then wait for the card
+    await page.evaluate(() => { BeanieHop.autopilot(false); BeanieHop.die(); });
     await page.waitForFunction(() => BeanieHop.mode === 'over', null, { timeout: 30000 });
-    await page.evaluate(() => BeanieHop.timeScale(1));
   };
 
   console.log('challenge codes (no live races here)');
   const solo = await browser.newContext(phone);
   const p1 = await open(solo, false);
   let shared = null, seed1 = null;
-  await check('VERSUS explains live races need claude.ai and offers challenge codes', async () => {
+  await check('without rooms here, VERSUS links to the online version (Quick Race) and offers challenge codes', async () => {
     await p1.click('#versus-btn');
     await p1.waitForSelector('#versus:not(.hidden)');
-    await p1.waitForFunction(() => !document.getElementById('vs-live-msg').classList.contains('hidden'));
-    assert(await p1.isDisabled('#vs-create'), 'live race button should be off');
-    assert(/claude\.ai/.test(await p1.textContent('#vs-live-msg')), 'no explanation');
+    await p1.waitForFunction(() => document.getElementById('vs-live').classList.contains('hidden'));
+    assert(await p1.isVisible('#vs-online') && !(await p1.isVisible('#vs-quick')), 'should offer PLAY LIVE ONLINE, not Quick Race');
+    assert(/chatgpt\.site\/#versus$/.test(await p1.getAttribute('#vs-online', 'href')), 'link: ' + await p1.getAttribute('#vs-online', 'href'));
+    assert(await p1.isVisible('#vs-new'), 'challenge codes should be there');
   });
   await check('a wrong code is caught; typing in the name box does not move the chicken', async () => {
     await p1.fill('#vs-nick', 'Sam Wasd');
@@ -60,6 +58,7 @@ const shots = process.env.SHOTS;
     assert(/^COURSE [0-9A-Z]{5}$/.test(await p1.textContent('#vs-chip')), 'chip: ' + await p1.textContent('#vs-chip'));
     await p1.evaluate(() => BeanieHop.autopilot(true));
     await p1.waitForTimeout(2500);
+    await p1.evaluate(() => BeanieHop.autopilot(false));
     await die(p1);
     await p1.waitForSelector('#over-vs:not(.hidden)');
     shared = await p1.inputValue('#share-code');
@@ -120,13 +119,23 @@ const shots = process.env.SHOTS;
     assert(sa === sb, `different courses ${sa} ${sb}`);
   });
   await check('each sees the other as a ghost chicken with a name tag, and the live board', async () => {
-    for (const p of [a, b]) await p.evaluate(() => BeanieHop.autopilot(true));
+    for (const p of [a, b]) await p.evaluate(() => BeanieHop.move('f'));
     await a.waitForFunction(() => BeanieHop.renderer.ghosts && BeanieHop.renderer.ghosts.list.size === 1, null, { timeout: 5000 });
     await b.waitForFunction(() => BeanieHop.renderer.ghosts && BeanieHop.renderer.ghosts.list.size === 1, null, { timeout: 5000 });
     await a.waitForFunction(() => document.querySelectorAll('#raceboard div').length === 2, null, { timeout: 5000 });
     assert((await a.textContent('#ghost-tags')).includes('Ben') && (await b.textContent('#ghost-tags')).includes('Ann'), 'name tags');
     await a.waitForTimeout(2500);
     if (shots) await a.screenshot({ path: shots + '/vs-race.png' });
+  });
+  await check('in a race, pause opens a race menu and the race keeps going behind it', async () => {
+    const t1 = await a.evaluate(() => BeanieHop.game.t);
+    await a.click('#pause-btn');
+    await a.waitForSelector('#pause:not(.hidden)');
+    assert((await a.textContent('#pause h2')) === 'LEAVE RACE?' && await a.isVisible('#race-running'), 'race menu');
+    await a.waitForTimeout(1500);
+    assert((await a.evaluate(() => BeanieHop.game.t)) > t1 + 0.2, 'the race stopped while the menu was open');
+    await a.click('#resume-btn');
+    assert((await a.evaluate(() => BeanieHop.mode)) === 'play', 'back to the race');
   });
   await check('when one is out the other keeps going; when both are out the winner is shown', async () => {
     await die(b);

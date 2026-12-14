@@ -58,6 +58,7 @@
   <div id="pause" class="screen dim hidden">
     <div class="card">
       <h2>PAUSED</h2>
+      <p id="race-running" class="panel-note hidden">The race keeps going while this menu is open.</p>
       <button id="resume-btn" class="big-btn ui">RESUME</button>
       <div class="row">
         <button id="sfx-btn-2" class="icon-btn ui" aria-label="Sound effects"></button>
@@ -87,22 +88,26 @@
   <div id="versus" class="screen dim hidden">
     <div class="card panel">
       <div class="panel-head"><h2>VERSUS</h2></div>
-      <label class="vs-name">YOUR NAME <input id="vs-nick" class="ui" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <label class="vs-name">NICKNAME <input id="vs-nick" class="ui" maxlength="14" autocomplete="off" spellcheck="false"></label>
       <div class="list vs-list">
-        <section class="vs-box">
+        <section class="vs-box vs-quick">
           <h3>RACE LIVE</h3>
-          <p class="panel-note">Everyone runs the same course at the same time on their own phone or computer, and you see each other as ghost chickens. Best score wins.</p>
-          <div id="vs-live">
-            <button id="vs-create" class="big-btn mid ui">START A RACE</button>
-            <div class="vs-join"><input id="vs-join-code" class="ui code-input" placeholder="RACE CODE" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters"><button id="vs-join" class="buy-btn ui">JOIN</button></div>
-          </div>
-          <p id="vs-live-msg" class="panel-note warn hidden"></p>
+          <p class="panel-note" id="vs-quick-hint">Race the next player online. The countdown starts as soon as you match.</p>
+          <button id="vs-quick" class="big-btn mid ui hidden"><span class="race-flag" aria-hidden="true"></span>QUICK RACE</button>
+          <a id="vs-online" class="big-btn mid ui hidden" href="https://beanie-hop-live.stillnylon4.chatgpt.site/#versus" target="_blank" rel="noopener noreferrer">PLAY LIVE ONLINE</a>
+          <p id="vs-live-msg" class="panel-note warn hidden" role="status"></p>
+        </section>
+        <section class="vs-box" id="vs-live">
+          <h3>RACE WITH FRIENDS</h3>
+          <p class="panel-note">Create a room or enter a friend's code. Highest score wins.</p>
+          <button id="vs-create" class="big-btn mid ui">CREATE ROOM</button>
+          <div class="vs-join"><input id="vs-join-code" class="ui code-input" aria-label="Room code" placeholder="ROOM CODE" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters"><button id="vs-join" class="buy-btn ui">JOIN</button></div>
         </section>
         <section class="vs-box">
-          <h3>CHALLENGE A FRIEND</h3>
-          <p class="panel-note">A code is a course: everyone who plays it gets exactly the same roads, rivers and trains, on any device. Send a friend your code and score, and see who gets further.</p>
+          <h3>COURSE CHALLENGE</h3>
+          <p class="panel-note">Play the same course at different times. Share your score code after a run.</p>
           <button id="vs-new" class="big-btn mid alt ui">NEW COURSE</button>
-          <div class="vs-join"><input id="vs-code" class="ui code-input" placeholder="K7Q2M-57" maxlength="14" autocomplete="off" spellcheck="false" autocapitalize="characters"><button id="vs-play" class="buy-btn ui">PLAY</button></div>
+          <div class="vs-join"><input id="vs-code" aria-label="Challenge code" class="ui code-input" placeholder="K7Q2M-57" maxlength="14" autocomplete="off" spellcheck="false" autocapitalize="characters"><button id="vs-play" class="buy-btn ui">PLAY</button></div>
           <p id="vs-code-msg" class="panel-note warn hidden">That isn't a code. Codes look like K7Q2M or K7Q2M-57.</p>
         </section>
       </div>
@@ -112,10 +117,11 @@
 
   <div id="lobby" class="screen dim hidden">
     <div class="card panel">
-      <div class="panel-head"><h2>RACE</h2><div class="chip dark code-chip"><b id="lobby-code">-----</b></div></div>
-      <p class="panel-note">Friends join with this code: VERSUS, then JOIN.</p>
+      <div class="panel-head"><h2 id="lobby-title">RACE ROOM</h2><button class="chip dark code-chip ui" id="lobby-copy" aria-label="Copy room code"><b id="lobby-code"></b><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></svg></button></div>
+      <p id="lobby-note" class="panel-note">Tap the code to copy it. Friends can enter it in Versus.</p>
       <div id="lobby-list" class="list"></div>
-      <p id="lobby-status" class="panel-note lobby-status"></p>
+      <p id="lobby-status" role="status" class="panel-note lobby-status"></p>
+      <div id="match-progress" class="hidden" aria-hidden="true"><i></i><i></i><i></i></div>
       <button id="lobby-start" class="big-btn ui">START RACE</button>
       <button id="lobby-leave" class="text-btn ui">LEAVE</button>
     </div>

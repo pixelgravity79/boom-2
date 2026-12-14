@@ -13,6 +13,7 @@ import * as store from './storage.js';
 import { CHARACTERS, ACHIEVEMENTS, characterInfo, newRun, checkAchievements, finishRun, buy, select, sanitize, unlockSecrets } from './progress.js';
 import { LOOKS } from './characters.js';
 import { LiveRace } from './versus/live.js';
+import { RaceServer } from './versus/server.js';
 import { courseCode, challengeCode, parseChallenge, newCourseSeed, raceCode, cleanNick } from './versus/codes.js';
 import { Ghosts } from './render/ghosts.js';
 import dogPortrait from '../assets/dog_portrait.webp';
@@ -65,26 +66,39 @@ async function start(hot = {}) {
   let run = newRun(), runStartT = 0, runUnlocked = [], lastBark = 0;
   const trainActive = new Map();
 
-  // ---- versus: challenge codes (work anywhere) and live races (the artifact's room capability)
-  let vs = null;            // null | { kind: 'challenge', seed, target, best } | { kind: 'live', seed, raceId, outAt }
+  // ---- versus: challenge codes (work anywhere) and live races. The online version (the page carries data-live) races
+  // through its own race server: Quick Race and rooms, no account. On claude.ai, rooms use the artifact's room
+  // capability (people invited to the game), and a link goes to the online version.
+  let vs = null;            // null | { kind: 'challenge', seed, target, best } | { kind: 'live', seed, raceId, deadline }
   let live = null, liveView = null, roomApi = null, liveState = 'checking', countdown = 0, lastReport = 0;
+  const online = document.documentElement.hasAttribute('data-live');
+  let entering = false;     // a race is connecting
+  let raceMenu = false;     // the race menu is open (in a live race the game keeps going behind it)
+  const inRace = () => !!(vs && vs.kind === 'live');
   const NICK_KEY = 'beanie-hop:nick';
   let nick = '';
   try { nick = cleanNick(localStorage.getItem(NICK_KEY) || ''); } catch { /* storage blocked */ }
   const setNick = (n) => { nick = cleanNick(n); try { localStorage.setItem(NICK_KEY, nick); } catch { /* storage blocked */ } };
   const myNick = () => nick || characterInfo(save.selected).name;
-  (async () => {   // live races need the room capability (on claude.ai); this never blocks the game
-    try { roomApi = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('room') : null; } catch { roomApi = null; }
-    liveState = roomApi ? 'ready' : 'off';
-    if (mode === 'versus') openVersus();
-  })();
+  if (online) liveState = 'ready';
+  else {
+    (async () => {   // rooms on claude.ai need the room capability; this never blocks the game
+      try { roomApi = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('room') : null; } catch { roomApi = null; }
+      liveState = roomApi ? 'ready' : 'off';
+      if (mode === 'versus') openVersus();
+    })();
+  }
 
   const ui = new UI({
     click: () => { sound.unlock(); sound.click(); },
     pause: () => pause(),
     resume: () => resume(),
     restart: () => {
-      if (vs && vs.kind === 'live') { if (live && live.isHost) startNextRace(); return; }
+      if (inRace()) {
+        if (live && live.quick) { leaveRace(); openVersus(); enterRace('', false, true); }   // FIND NEXT RACE
+        else if (live && live.isHost) startNextRace();
+        return;
+      }
       newGame(true, vs && vs.kind === 'challenge' ? vs.seed : undefined);
     },
     home: () => { if (vs && vs.kind === 'live') { leaveRace(); return; } vs = null; newGame(false); },
@@ -92,7 +106,10 @@ async function start(hot = {}) {
     toggleMusic: () => { save.music = !save.music; sound.setMusic(save.music); store.save(save); ui.setToggles(save.sfx, save.music); },
     openShop: () => { mode = 'shop'; ui.shop(save, chars); },
     openTrophies: () => { mode = 'trophies'; ui.trophies(save, ACHIEVEMENTS); },
-    closeOverlay: () => { if (mode === 'versus') setNick(ui.nick()); mode = 'title'; ui.title(save, ACHIEVEMENTS.length); },
+    closeOverlay: () => {
+      if (mode === 'versus') { setNick(ui.nick()); dropLive(); }   // BACK also cancels a race still connecting
+      mode = 'title'; ui.title(save, ACHIEVEMENTS.length);
+    },
     openVersus: () => openVersus(),
     newCourse: (n) => { setNick(n); vs = { kind: 'challenge', seed: newCourseSeed(), target: null, best: 0 }; newGame(true, vs.seed); },
     playCode: (text, n) => {
@@ -102,6 +119,7 @@ async function start(hot = {}) {
       vs = { kind: 'challenge', seed: c.seed, target: c.score, best: 0 };
       newGame(true, c.seed);
     },
+    quickRace: (n) => { setNick(n); enterRace('', false, true); },
     createRace: (n) => { setNick(n); enterRace(raceCode(), true); },
     joinRace: (text, n) => {
       setNick(n);
@@ -156,6 +174,8 @@ async function start(hot = {}) {
   }
 
   function newGame(play, seed) {
+    raceMenu = false;
+    ui.liveControls(inRace());
     game = new Game(seed !== undefined ? seed : params.has('seed') ? +params.get('seed') : randomSeed());
     renderer.reset(game);
     acc = 0; newBestShown = false; runStartBest = save.best; overTimer = 0;
@@ -165,7 +185,8 @@ async function start(hot = {}) {
     ui.danger(false);
     if (renderer.ghosts) renderer.ghosts.clear();
     ui.raceBoard(null);
-    ui.vsChip(!vs ? '' : vs.kind === 'challenge' ? 'COURSE ' + courseCode(vs.seed) + (vs.target !== null ? ' \u00b7 BEAT ' + vs.target : '') : 'RACE ' + (live ? live.code : ''));
+    ui.vsChip(!vs ? '' : vs.kind === 'challenge' ? 'COURSE ' + courseCode(vs.seed) + (vs.target !== null ? ' \u00b7 BEAT ' + vs.target : '')
+      : live && live.quick ? 'QUICK RACE' : 'RACE ' + (live ? live.code : ''));
     if (play === 'countdown') { mode = 'countdown'; countdown = 3; ui.show('countdown'); ui.hud(0, save.best, 0); }
     else if (play) beginPlay();
     else { mode = 'title'; ui.title(save, ACHIEVEMENTS.length); }
@@ -174,38 +195,77 @@ async function start(hot = {}) {
   // ---- versus -------------------------------------------------------------------------------------------
   function openVersus(msg) {
     mode = 'versus';
-    ui.versus({ nick: myNick(), live: liveState, liveMsg: msg || (liveState === 'off'
-      ? "Live races work when this game is open on claude.ai and your friends have been invited to it (Share, then add them). Here, use a challenge code instead." : '') });
+    ui.versus({ nick: myNick(), live: liveState, liveMsg: msg, online });
   }
 
-  async function enterRace(code, host) {
-    if (!roomApi) { openVersus(); return; }
+  /** Stop racing without changing screens: leave the race, forget it, clear the ghosts and the board. */
+  function dropLive() {
+    const race = live;
+    live = null; liveView = null; entering = false;
+    if (race) race.leave();
+    if (renderer.ghosts) renderer.ghosts.clear();
+    ui.raceBoard(null);
+  }
+
+  /** Join a race: Quick Race (quick), make a room (host) or join one by code. */
+  async function enterRace(code, host, quick = false) {
+    if (entering || (!online && !roomApi)) return;
+    entering = true;
     if (!renderer.ghosts) renderer.ghosts = new Ghosts(renderer.scene, chars, document.getElementById('ghost-tags'));
-    if (!live) {
-      live = new LiveRace(roomApi, {
-        characters: CHARACTERS.map((c) => c.id),
-        onChange: (v) => onLive(v),
-        onStart: (seed, raceId) => startCountdown(seed, raceId),
-        onError: () => { live = null; liveView = null; if (vs && vs.kind === 'live') vs = null; if (renderer.ghosts) renderer.ghosts.clear(); ui.raceBoard(null); if (mode === 'lobby') openVersus('The race connection closed. Try again in a moment.'); },
-      });
-    }
-    ui.liveMessage('Connecting...');
+    const opts = {
+      characters: CHARACTERS.map((c) => c.id),
+      onChange: (v) => { if (live === race) onLive(v); },
+      onStart: (seed, raceId, deadline) => { if (live === race) startCountdown(seed, raceId, deadline); },
+      onError: () => { if (live === race) connectionLost(); },
+    };
+    const race = online ? new RaceServer(opts) : new LiveRace(roomApi, opts);
+    live = race;
+    ui.joining(true);
+    ui.liveMessage('Connecting\u2026');
     try {
-      await live.enter(code, { nick: myNick(), char: save.selected, host });
-      mode = 'lobby';
-      onLive(live.view());
+      await race.enter(code, { nick: myNick(), char: save.selected, host, quick });
+      if (live !== race) { race.leave(); return; }   // cancelled while connecting
+      entering = false;
+      if (mode === 'versus') mode = 'lobby';
+      onLive(race.view());
     } catch (e) {
+      if (live !== race) return;
+      dropLive();
+      ui.joining(false);
       const c = e && e.code;
-      ui.liveMessage(c === 'not_permitted' ? "You can't join live races from here. Ask whoever shared the game to invite you, or use a challenge code."
-        : 'Could not reach that race. Check the code and try again.');
+      ui.liveMessage(c === 'bad_code' ? 'That room is full or closed. Check the code and try again.'
+        : c === 'not_permitted' ? "You can't join rooms here unless you were invited to the game. Try PLAY LIVE ONLINE instead."
+        : 'Could not connect. Check your internet and try again.');
+    }
+  }
+
+  /** The race connection is gone for good. Racing: carry on alone. Out already: keep your results. Else: back to Versus. */
+  function connectionLost() {
+    dropLive();
+    vs = null;
+    if (mode === 'play' || mode === 'over-wait') {
+      ui.liveControls(false); ui.vsChip('');
+      if (raceMenu) resume();
+      ui.toast('OFFLINE \u00b7 SOLO RUN', 2500);
+    } else if (mode === 'over') {
+      ui.raceLost();
+    } else {
+      newGame(false);
+      openVersus('Lost the race connection. Join again to play live.');
     }
   }
 
   function onLive(v) {
+    if (v.quick && !v.raceId && inRace()) {   // a Quick Race room went back to searching
+      vs = null;
+      if (renderer.ghosts) renderer.ghosts.clear();
+      mode = 'lobby';
+    }
+    if (liveView && v.connected !== liveView.connected && mode === 'play') ui.toast(v.connected ? 'BACK ONLINE' : 'RECONNECTING\u2026');
     liveView = v;
     if (mode === 'lobby') ui.lobby(v, chars);
-    else if (vs && vs.kind === 'live' && vs.raceId === v.raceId) {
-      if (mode === 'play' || mode === 'over-wait') ui.raceBoard(v.board);
+    else if (inRace() && vs.raceId === v.raceId) {
+      if (mode === 'play' || mode === 'countdown' || mode === 'over-wait') ui.raceBoard(v.board);
       if (mode === 'over') showRaceResults();
     }
   }
@@ -214,24 +274,24 @@ async function start(hot = {}) {
     if (live && live.isHost) live.startRace(newCourseSeed());
   }
 
-  function startCountdown(seed, raceId) {
-    vs = { kind: 'live', seed, raceId, outAt: 0 };
+  /** A race starts: count down (to the server's start time when there is one) and run course `seed`. */
+  function startCountdown(seed, raceId, deadline) {
+    vs = { kind: 'live', seed, raceId, deadline };
     newGame('countdown', seed);
     lastReport = 0;
   }
 
   function leaveRace() {
-    if (live) live.leave();
-    vs = null; liveView = null;
-    if (renderer.ghosts) renderer.ghosts.clear();
+    dropLive();
+    vs = null;
     newGame(false);
   }
 
   function showRaceResults() {
     const v = liveView || (live && live.view());
     if (!v) return;
-    ui.overVersus({ kind: 'live', board: v.board, finished: v.finished, isHost: v.isHost,
-      canStart: v.finished || (vs.outAt && performance.now() - vs.outAt > 20000), hostNick: v.host && v.host.nick });
+    ui.overVersus({ kind: 'live', board: v.board, finished: v.finished, isHost: v.isHost, quick: v.quick,
+      alone: v.players.length < 2, canStart: v.connected && v.players.length > 1 && v.finished, hostNick: v.host && v.host.nick });
   }
 
   function reportRace(out) {
@@ -242,15 +302,23 @@ async function start(hot = {}) {
 
   function beginPlay() {
     mode = 'play'; ui.show('play'); ui.hud(0, save.best, 0);
+    // in a race the clock runs from GO, so the dog comes for anyone who stands still and every race finishes
+    if (inRace()) { game.state = 'playing'; game.started = true; game.p.lastMoveT = game.t; }
     runStartT = game.t;
     if (!save.seenHelp) { save.seenHelp = true; store.save(save); }
   }
 
   function pause() {
     if (mode !== 'play') return;
+    if (inRace()) {   // the race menu: the race keeps going behind it
+      if (raceMenu) { resume(); return; }
+      raceMenu = true; ui.show('pause');
+      return;
+    }
     mode = 'pause'; ui.show('pause'); sound.setBell(false); game.queue.length = 0;
   }
   function resume() {
+    if (raceMenu) { raceMenu = false; ui.show('play'); return; }
     if (mode !== 'pause') return;
     mode = 'play'; ui.show('play'); last = performance.now(); sound.resume();
   }
@@ -262,12 +330,12 @@ async function start(hot = {}) {
     move: (dir) => {
       sound.unlock();
       if (mode === 'title') beginPlay();
-      if (mode === 'play') game.input(dir);
+      if (mode === 'play' && !raceMenu) game.input(dir);
       else if (mode === 'over' && performance.now() - deathShownAt > 700 && !(vs && vs.kind === 'live')) ui.h.restart();
     },
     key: (code) => {
-      if (mode === 'shop' || mode === 'trophies' || mode === 'versus') { if (code === 'Escape') ui.h.closeOverlay(); return true; }
-      if (mode === 'lobby' || mode === 'countdown') return code === 'Escape' || code === 'Space';
+      if (mode === 'shop' || mode === 'trophies' || mode === 'versus') { if (code !== 'Escape') return 'menu'; ui.h.closeOverlay(); return true; }
+      if (mode === 'lobby' || mode === 'countdown') { if (code === 'Escape') leaveRace(); return code === 'Escape' || code === 'Space'; }
       if (code === 'Escape' || code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'over') { sound.unlock(); if (!(vs && vs.kind === 'live')) ui.h.restart(); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'pause') { resume(); return true; }
@@ -276,8 +344,9 @@ async function start(hot = {}) {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pause(); sound.suspend(); } else if (mode !== 'pause') sound.resume();
+    if (document.hidden) { if (!inRace()) pause(); sound.suspend(); } else if (mode !== 'pause') sound.resume();
   });
+  window.addEventListener('pagehide', () => { if (live) { dropLive(); vs = null; newGame(false); } });   // closing the page leaves the race
   window.addEventListener('resize', () => renderer.resize());
   window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 200));
 
@@ -312,6 +381,7 @@ async function start(hot = {}) {
   }
 
   function onDeath(kind) {
+    if (raceMenu) resume();
     if (kind === 'car') sound.splat();
     else if (kind === 'train') sound.trainHit();
     else if (kind === 'eagle') sound.pounce();
@@ -329,7 +399,7 @@ async function start(hot = {}) {
     for (const id of unlockSecrets(save)) ui.banner('Secret character!', characterInfo(id).name + ' is in Characters', true);
     store.save(save);
     overTimer = kind === 'eagle' ? 1.35 : kind === 'train' ? 1.1 : 0.85;
-    if (vs && vs.kind === 'live') { reportRace(true); vs.outAt = performance.now(); }
+    if (inRace()) reportRace(true);
     if (vs && vs.kind === 'challenge') vs.best = Math.max(vs.best, game.score);
     mode = 'over-wait';
     ui.pendingOver = { kind, score: game.score, best: save.best, newBest: newBest && game.score > 0, corn: game.corn, unlocked: runUnlocked.slice(), bank: save.corn };
@@ -374,12 +444,19 @@ async function start(hot = {}) {
     let dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (mode === 'pause') return;
-    dt *= timeScale;
+    if (!inRace()) dt *= timeScale;   // no fast-forward in a race
     if (mode === 'countdown') {
-      countdown -= dt;
+      countdown = vs.deadline == null ? countdown - dt : Math.min(3, (vs.deadline - now) / 1000);
       ui.countdown(countdown > 0 ? Math.ceil(countdown) : 'GO!');
-      if (countdown <= -0.35) { ui.countdown(null); beginPlay(); }
-      else if (countdown <= 0 && !vs.going) { vs.going = true; sound.best(); }
+      if (countdown <= 0 && !vs.going) { vs.going = true; sound.best(); }
+      if (countdown <= (vs.deadline == null ? -0.35 : 0)) {
+        beginPlay();
+        if (vs.deadline != null) {   // keep GO! up a moment as play starts on the shared beat
+          const race = vs;
+          ui.countdown('GO!');
+          setTimeout(() => { if (vs === race) ui.countdown(null); }, 350);
+        }
+      }
     }
     if (vs && vs.kind === 'live' && live && renderer.ghosts) {
       if (mode === 'play' && now - lastReport > 110) { lastReport = now; reportRace(false); }
@@ -387,7 +464,7 @@ async function start(hot = {}) {
       renderer.ghosts.sync(v ? v.players.filter((p) => !p.me && p.race && p.race.id === vs.raceId) : []);
     }
     if (mode === 'countdown') { renderer.render(game, game.t, dt, 'play', now / 1000); trackPerf(dt / timeScale); return; }
-    if (autopilot && mode === 'play' && !game.p.hop && !game.queue.length && game.t >= game.p.bumpUntil && game.state !== 'dead') {
+    if (autopilot && !inRace() && mode === 'play' && !game.p.hop && !game.queue.length && game.t >= game.p.bumpUntil && game.state !== 'dead') {
       const a = decide(game, 3);
       if (a) game.input(a);
     }
@@ -420,6 +497,7 @@ async function start(hot = {}) {
 
   newGame(false);
   ui.loaded();
+  if (location.hash === '#versus') openVersus();   // the PLAY LIVE ONLINE link opens straight into Versus
   requestAnimationFrame((t) => { last = t; frame(t); });
 
   // console / test hooks
@@ -432,7 +510,8 @@ async function start(hot = {}) {
     move: (d) => input.h.move(d),
     autopilot: (on = true) => { autopilot = on; },
     timeScale: (s) => { timeScale = s; },
-    restart: (seed) => { if (seed !== undefined) params.set('seed', seed); newGame(true); },
+    restart: (seed) => { if (inRace()) return; if (seed !== undefined) params.set('seed', seed); newGame(true); },
+    die: () => { if (mode === 'play' && game.state !== 'dead') game.die('eagle', { dogR: game.p.r - 1 }); },   // tests: end your own run now
     save: () => JSON.parse(JSON.stringify(save)),
   };
   try { window.claude?.hot?.snapshot?.(() => ({ save: JSON.parse(JSON.stringify(save)) })); } catch { /* not hosted on claude.ai */ }

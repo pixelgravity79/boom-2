@@ -45,6 +45,11 @@ export class UI {
     on('vs-play', () => h.playCode($('vs-code').value, this.nick()));
     on('lobby-start', h.startRace);
     on('lobby-leave', h.leaveRace);
+    on('vs-quick', () => h.quickRace(this.nick()));
+    on('lobby-copy', async () => {
+      const code = $('lobby-code').textContent;
+      try { await navigator.clipboard.writeText(code); this.toast('CODE COPIED!'); } catch { this.toast('ROOM ' + code, 2200); }
+    });
     for (const [input, btn] of [['vs-join-code', 'vs-join'], ['vs-code', 'vs-play']]) {
       $(input).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(btn).click(); } });
     }
@@ -70,8 +75,9 @@ export class UI {
     this.el.trophies.classList.toggle('hidden', screen !== 'trophies');
     this.el.versus.classList.toggle('hidden', screen !== 'versus');
     this.el.lobby.classList.toggle('hidden', screen !== 'lobby');
-    document.body.classList.toggle('in-play', screen === 'play' || screen === 'countdown');   // banners drop to the bottom
+    document.body.classList.toggle('in-play', screen === 'play' || screen === 'countdown' || screen === 'pause');   // banners drop to the bottom
     if (screen !== 'countdown') this.countdown(null);
+    $('pause-btn').classList.toggle('hidden', screen !== 'play');
     this.el.pause.classList.toggle('hidden', screen !== 'pause');
     this.el.over.classList.toggle('hidden', screen !== 'over');
   }
@@ -202,32 +208,62 @@ export class UI {
     for (const a of unlocked || []) { const chip = el('span', 'ach-chip'); chip.append(el('span', 'trophy'), document.createTextNode(a.name + ' +' + a.reward)); un.append(chip); }
     const card = this.el.over.querySelector('.card');
     card.className = 'card over-card dead-' + (kind === 'swept' ? 'splash' : kind);
+    this.raceBoard(null);
     this.show('over');
   }
 
   danger(on) { document.getElementById('vignette').classList.toggle('danger', on); }
 
+  /** In a live race the pause button opens a race menu instead: the race keeps going while it's open. */
+  liveControls(live) {
+    $('pause-btn').setAttribute('aria-label', live ? 'Leave race menu' : 'Pause');
+    $('pause').querySelector('h2').textContent = live ? 'LEAVE RACE?' : 'PAUSED';
+    $('resume-btn').textContent = live ? 'KEEP PLAYING' : 'RESUME';
+    $('home-btn-2').textContent = live ? 'LEAVE RACE' : 'MENU';
+    $('race-running').classList.toggle('hidden', !live);
+  }
+
   // ---- versus: live races and challenge codes -------------------------------------------------------------
 
   nick() { return $('vs-nick').value; }
 
-  /** The VERSUS menu. live: 'checking' | 'ready' | 'off'; liveMsg: why live races aren't available, or an error. */
-  versus({ nick, live, liveMsg }) {
+  /**
+   * The VERSUS menu. live: 'checking' | 'ready' | 'off' (rooms with friends); liveMsg: an error to show;
+   * online: this is the online version, with its own race server (Quick Race); elsewhere a link goes there.
+   */
+  versus({ nick, live, liveMsg, online }) {
     if (document.activeElement !== $('vs-nick')) $('vs-nick').value = nick;
-    for (const id of ['vs-create', 'vs-join', 'vs-join-code']) $(id).disabled = live !== 'ready';
-    this.liveMessage(liveMsg || (live === 'checking' ? 'Checking whether live races work here...' : ''));
+    $('vs-quick').classList.toggle('hidden', !online);
+    $('vs-online').classList.toggle('hidden', !!online);
+    $('vs-live').classList.toggle('hidden', live === 'off');
+    $('vs-quick-hint').textContent = online ? 'Race the next player online. The countdown starts as soon as you match.'
+      : 'Open the online game for Quick Race or a room with friends. No account needed.';
+    this.joining(live === 'checking');
+    this.liveMessage(liveMsg || '');
     this.el['vs-code-msg'].classList.add('hidden');
     this.show('versus');
+    $('versus').querySelector('.vs-list').scrollTop = 0;
+  }
+  /** Everything in the menu waits while a race is connecting. */
+  joining(busy) {
+    for (const id of ['vs-quick', 'vs-create', 'vs-join', 'vs-join-code', 'vs-new', 'vs-play', 'vs-nick']) $(id).disabled = busy;
   }
   liveMessage(text) {
     this.el['vs-live-msg'].textContent = text || '';
     this.el['vs-live-msg'].classList.toggle('hidden', !text);
+    if (text) $('versus').querySelector('.vs-list').scrollTop = 0;
   }
   codeError(show) { this.el['vs-code-msg'].classList.toggle('hidden', !show); }
 
-  /** The race room before (and between) races. v: LiveRace.view(); chars: id -> { portrait } */
+  /** The race room before (and between) races, or the search for a Quick Race. v: a race's view(); chars: id -> { portrait } */
   lobby(v, chars) {
+    $('lobby-title').textContent = v.quick ? 'QUICK RACE' : 'RACE ROOM';
+    $('lobby-copy').classList.toggle('hidden', !!v.quick);
     $('lobby-code').textContent = v.code;
+    $('lobby-note').textContent = v.quick ? 'The race starts automatically when another player joins. Hop the farthest to win.'
+      : 'Tap the code to copy it. Friends can enter it in Versus.';
+    $('lobby-leave').textContent = v.quick ? 'CANCEL SEARCH' : 'LEAVE';
+    $('match-progress').classList.toggle('hidden', !v.quick);
     const list = this.el['lobby-list'];
     list.textContent = '';
     for (const p of v.players) {
@@ -238,18 +274,21 @@ export class UI {
       if (v.host && p.peer === v.host.peer) name.append(el('span', 'badge', 'HOST'));
       if (p.me) name.append(el('span', 'badge you', 'YOU'));
       info.append(name);
-      const inRace = v.raceId && p.race && p.race.id === v.raceId;
+      const raceNow = v.latest || v.raceId;
+      const inRace = raceNow && p.race && p.race.id === raceNow;
       row.append(img, info, el('div', 'state', inRace ? (p.race.out ? p.race.score + ' (out)' : 'racing') : 'ready'));
       list.append(row);
     }
     const others = v.players.filter((p) => !p.me).length;
-    const busy = v.players.some((p) => v.raceId && p.race && p.race.id === v.raceId && !p.race.out);
-    this.el['lobby-status'].textContent = !v.connected ? 'Connecting...'
+    const raceNow = v.latest || v.raceId;
+    const busy = v.players.some((p) => raceNow && p.race && p.race.id === raceNow && !p.race.out);
+    this.el['lobby-status'].textContent = !v.connected ? 'Reconnecting\u2026'
+      : v.quick ? 'Looking for another player\u2026'
       : v.waiting ? "A race is on right now. You're in the next one."
       : v.isHost ? (others ? (busy ? 'Someone is still racing.' : 'Everyone in? Start when you like.') : 'Waiting for friends to join...')
       : 'Waiting for ' + (v.host ? v.host.nick : 'the host') + ' to start...';
     this.el['lobby-start'].classList.toggle('hidden', !v.isHost);
-    this.el['lobby-start'].disabled = !v.connected;
+    this.el['lobby-start'].disabled = !v.connected || busy || !others;
     this.show('lobby');
   }
 
@@ -339,15 +378,27 @@ export class UI {
       ol.append(li);
     }
     box.append(head, ol);
-    if (info.isHost) {
+    if (info.quick) again.textContent = 'FIND NEXT RACE';
+    else if (info.isHost) {
       again.textContent = info.finished ? 'NEXT RACE' : 'START NEXT RACE';
       again.disabled = !info.canStart;
-      if (!info.canStart) box.append(el('div', 'vs-sub', 'You can start the next race when everyone is out.'));
+      if (!info.canStart) box.append(el('div', 'vs-sub', info.alone ? 'Waiting for another player to join your room.' : 'You can start the next race when everyone is out.'));
     } else {
       again.classList.add('hidden');
       box.append(el('div', 'vs-sub', 'Waiting for ' + (info.hostNick || 'the host') + ' to start the next race...'));
     }
     home.textContent = 'LEAVE RACE';
+  }
+
+  /** The race connection dropped after you were out: keep the results you saw, and offer a solo game or the menu. */
+  raceLost() {
+    const box = this.el['over-vs'];
+    box.querySelectorAll('.vs-sub').forEach((n) => n.remove());
+    box.append(el('div', 'vs-sub', 'Lost the race connection. Join again from Versus to race live.'));
+    box.classList.remove('hidden');
+    const again = this.el['again-btn'];
+    again.classList.remove('hidden'); again.disabled = false; again.textContent = 'PLAY AGAIN';
+    this.el['home-btn'].textContent = 'MENU';
   }
 
   fps(text) { this.el.fps.classList.remove('hidden'); this.el.fps.textContent = text; }

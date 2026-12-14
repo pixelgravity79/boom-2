@@ -10,7 +10,7 @@
     "handoff": "node tools/make_handoff.mjs",
     "feedback": "node tools/read_feedback.mjs --fetch",
     "build": "node build.js",
-    "test:e2e": "node build.js && node tests/e2e.cjs && node tests/e2e-versus.cjs",
+    "test:e2e": "node build.js && node tests/e2e.cjs && node tests/e2e-versus.cjs && node tests/e2e-live.cjs",
     "ask:gemini": "node tools/ask_ai.mjs gemini"
   },
   "dependencies": {

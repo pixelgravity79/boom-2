@@ -63,3 +63,45 @@ Each claim was reproduced against the unchanged code first, with a one-off scrip
 ## Next round
 
 Round 2 starts once the game is published. Gemini goes through the API again, now with gameplay screenshots that don't show the face. ChatGPT and Grok get their messages through you.
+
+## The online version on chatgpt.site (December 2026)
+
+The user built an online version with ChatGPT and published it at https://beanie-hop-live.stillnylon4.chatgpt.site. It starts from this repo's build and adds ChatGPT's own race server (`/api/race`), so live races need no claude.ai account or invite. This is the user's report plus what Claude could see on the deployed site; ChatGPT's messages and source were not shared.
+
+### What ChatGPT built, and where it is now in the source
+
+Claude compared the deployed page with this repo's build. It pretty-printed both and normalised the minified names, which left 55 real differences. Each one was ported into readable source and checked against the minified code.
+
+| ChatGPT's change (deployed page) | Ported to | Notes |
+|---|---|---|
+| Race server client: `create`, `join`, `quick`, `sync`, `start`, `leave` as JSON POSTs to `/api/race`, polled | `src/versus/server.js` (`RaceServer`, same interface as `LiveRace`) | One change by Claude: network failures and non-JSON replies count as `offline`, so the retry back-off handles them. |
+| QUICK RACE, rooms without invites, a "PLAY LIVE ONLINE" link from claude.ai; Versus, lobby and pause markup and styles | `src/index.html`, `src/style.css`, `src/ui.js`, `src/main.js` | The markup matches the live page exactly. |
+| Race rules: a LEAVE RACE? menu instead of pause, with the race still running; no fast-forward or autopilot; the clock runs from GO; the countdown is synced to the server; closing the page leaves | `src/main.js`, `src/ui.js` | These now apply to claude.ai room races too. |
+| Software renderer for devices without WebGL2 | `src/render/soft.js` | Every formula checked against the minified code. |
+| The online page | `build.js` writes `dist/live.html` | The same page, marked `data-live`. |
+
+The protocol was captured from the real server, in private rooms. Quick Race was used only briefly, because a test player there can be matched with a real one. `tests/race-server-mock.cjs` is a stand-in that follows the protocol, for tests.
+
+### Claude's sweep of the live site
+
+Tested against the real server on iPhone SE, iPhone 13, iPad landscape and desktop:
+- **Fine:**
+  - No console errors or failed requests.
+  - Loads in 1.2–2.8 s.
+  - Rooms and Quick Race match; countdowns start within 16–61 ms of each other on the same course; ghosts and results are correct, ties included.
+  - It recovers from a short network drop.
+  - The software renderer runs at 60 fps.
+- **Server:** no bugs found.
+
+### Polish by Claude (both builds)
+
+| Issue | Fix |
+|---|---|
+| A disabled big button (NEXT RACE while waiting for players) looked enabled | A grey disabled style. |
+| NEW BEST! covered the face on the game-over card, worst on the car "pancake" on short screens | It's a sticker beside the face now. |
+| At the start every ghost stands on your chicken, and its photo covered yours | Ghosts fade almost away within about a tile of you, in the software renderer too. |
+| Losing the connection after you were out sent you to the Versus menu and lost the results | The results stay, with PLAY AGAIN, MENU and a note. |
+| Achievement banners showed over the PAUSED card | They stay at the bottom while paused. |
+| Keyboard: Characters, Achievements and Versus swallowed every key (no Tab, Enter or Space). On the pause and game-over cards, Enter resumed or restarted whichever button was focused. | Tab, Enter and Space work buttons everywhere, with a visible focus ring. A button clicked with the mouse drops focus, so Space still hops. |
+
+To publish these on the site, `dist/live.html` replaces the site's page; the server needs no change. The copy-paste note for ChatGPT is `collab/live-deploy.md`.

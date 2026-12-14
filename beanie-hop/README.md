@@ -4,12 +4,21 @@ An original voxel lane-hopping game for phone and desktop browsers. A chicken wh
 
 This is a separate project from Flappy Fellas, which is in the repo root. Nothing outside `beanie-hop/` belongs to this game.
 
-**Status: playable.** Published privately on claude.ai: https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Build it with `node build.js`, then open `dist/index.html`. It's one self-contained file that works offline or from any web host. See `collab/STATUS.md` for details.
+**Status: playable** in two places:
+- **Online, for anyone:** https://beanie-hop-live.stillnylon4.chatgpt.site. Built with ChatGPT and hosted on chatgpt.site, with ChatGPT's race server. Its page is `dist/live.html`.
+- **On claude.ai:** https://claude.ai/artifact/VxvTRtJ4oRTmoPAramvLPV (share it from the page's Share menu). Its page is `dist/artifact.html`.
+
+Build with `node build.js`, then open `dist/index.html`. Each page is one self-contained file that works offline or from any web host (live races need the online site's server). See `collab/STATUS.md` for details.
 
 **Photo heads:** each character's head is a sharp cut-out of their real photo, hair, hat and all. Every head is straightened and always turns to face you, like a photo bobblehead on the blocky chicken. The dog is blocky too, with its photo for a head.
 
 **Versus (compete on different devices):** tap VERSUS on the title screen.
-- **Race live:** start a race to get a 5-character code; friends tap JOIN and type it. When the host starts, everyone counts down together and runs the same course on their own device. You see each other as see-through ghost chickens with name tags, and a live scoreboard. Best score wins, then the host can start the next race. This uses the claude.ai room feature, so it works when the game is open on claude.ai and your friends were invited to it (Share, then add them by email). People on a public link, or on a copy of the file, can't join live races.
+- **Race live (online site):** no account and no invite.
+  - **QUICK RACE** matches you with the next person who taps it.
+  - **CREATE ROOM** gives a 5-character code for friends to JOIN. The host starts each race.
+  - Everyone counts down together and runs the same course on their own device. You see each other as see-through ghost chickens with name tags, and a live scoreboard. Best score wins.
+  - In a race, pause opens a LEAVE RACE? menu and the race keeps going behind it. There's no fast-forward, and the dog comes for anyone who stands still, so every race ends.
+- **Race live (claude.ai):** the same rooms, through the claude.ai room feature, for people invited to the game (Share, then add them by email). Anyone else gets a PLAY LIVE ONLINE button that opens the online site.
 - **Challenge a friend:** works anywhere, even offline. A code like `K7Q2M` is a course: everyone who plays it gets exactly the same roads, rivers and trains. After a run you get a code with your score (`K7Q2M-57`) to send. Your friend plays it and sees who won.
 
 **Characters and achievements:**
@@ -20,7 +29,7 @@ This is a separate project from Flappy Fellas, which is in the repo root. Nothin
 
 **Controls:**
 - Tap or swipe down hops toward you. Swipe left or right steps sideways, and swipe up hops back.
-- Keyboard: arrows or WASD, and Space hops. P or Esc pauses.
+- Keyboard: arrows or WASD, and Space hops. P or Esc pauses. Tab moves between buttons, and Enter or Space presses one.
 
 ## Commands
 
@@ -31,8 +40,8 @@ npm run test:quick     # shorter version
 npm run handoff        # rebuild the messages for ChatGPT / Gemini / Grok in collab/out/
 npm run feedback       # read their replies (pasted files and pushed collab/<name> branches)
 npm run ask:gemini     # send Gemini its message through the API and save the reply
-npm run build          # -> dist/index.html
-npm run test:e2e       # browser tests: iPhone, Pixel, iPad, desktop
+npm run build          # -> dist/index.html, dist/artifact.html (claude.ai) and dist/live.html (the online site)
+npm run test:e2e       # browser tests: iPhone, Pixel, iPad, desktop, then live races (claude.ai rooms and the online server)
 node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published variant
 ```
 
@@ -44,12 +53,13 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `src/render/` | Three.js voxel renderer: models, chicken, lanes, particles, camera |
 | `src/main.js`, `src/ui.js`, `src/input.js`, `src/audio.js`, `src/storage.js` | game loop, menus/HUD, controls, synthesized sound, saving |
 | `src/render/photo.js` | the photo heads: a sharp, unlit cut-out that turns to face the camera |
-| `src/versus/` | competing: challenge codes (`codes.js`) and live races over the room capability (`live.js`) |
+| `src/versus/` | competing: challenge codes (`codes.js`), live races over the claude.ai room capability (`live.js`) and through the online site's race server (`server.js`, ChatGPT's design) |
 | `src/render/ghosts.js` | other racers drawn as ghost chickens with name tags |
+| `src/render/soft.js` | a software renderer for devices without WebGL2 (ChatGPT's design) |
 | `src/progress.js`, `src/characters.js` | shop, achievements, save repair; each character's textures and look |
 | `assets/` | the head cut-outs, portraits and face positions made from the photos |
 | `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |
 | `tools/make_dog.py` | dog photo to the chaser's head cut-out and portrait (rembg) |
 | `tools/make_face.py` | photo to a sharp head cut-out (MediaPipe landmarks and segmentation, plus rembg for hair and hat edges), a portrait, and where the eyes and chin are; `--prefix` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
-| `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `versus.test.js`, `collab.test.js`, `e2e.cjs` and `e2e-versus.cjs` (browser) |
+| `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `versus.test.js`, `collab.test.js`; in the browser `e2e.cjs`, `e2e-versus.cjs` (claude.ai rooms) and `e2e-live.cjs` (the online version against `race-server-mock.cjs`, a stand-in for its server) |

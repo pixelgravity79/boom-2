@@ -1,4 +1,7 @@
-// Build Beanie Hop into one self-contained HTML file: dist/index.html (game code, Three.js, textures inlined).
+// Build Beanie Hop into self-contained HTML files (game code, Three.js and pictures inlined):
+//   dist/index.html     the game, for any web host or opened as a file
+//   dist/artifact.html  the same, for claude.ai (rooms through the artifact's room capability)
+//   dist/live.html      the online version with its own race server (Quick Race, rooms with no account)
 // Only the web font is fetched from outside; without it the game falls back to a system font.
 //   node build.js          minified
 //   node build.js --dev    readable, with source maps inline
@@ -37,5 +40,10 @@ const style = head.match(/<style>[\s\S]*?<\/style>/)[0];
 const body = html.match(/<body>([\s\S]*)<\/body>/)[1];
 const artifact = [...keep, '<meta name="claude:viewport-fit-sides" content="cover">', style, body.trim()].join('\n') + '\n';
 fs.writeFileSync(path.join(root, 'dist/artifact.html'), artifact);
+// dist/live.html: the online version (beanie-hop-live on chatgpt.site), which races through its own race server
+// (POST /api/race on the same site): Quick Race and rooms with no account. Deploy it as that site's index.html.
+const liveHtml = html.replace('<html lang="en">', '<html lang="en" data-live>');
+if (liveHtml === html) throw new Error('could not mark the live version');
+fs.writeFileSync(path.join(root, 'dist/live.html'), liveHtml);
 const kb = (t) => (Buffer.byteLength(t) / 1024).toFixed(0) + ' KB';
-console.log(`dist/index.html     ${kb(html)}${dev ? ' (dev)' : ''}\ndist/artifact.html  ${kb(artifact)}`);
+console.log(`dist/index.html     ${kb(html)}${dev ? ' (dev)' : ''}\ndist/artifact.html  ${kb(artifact)}\ndist/live.html      ${kb(liveHtml)}`);

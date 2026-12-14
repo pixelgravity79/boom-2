@@ -8,6 +8,7 @@ import { Particles } from './particles.js';
 import { PAL } from './models.js';
 import { Dog } from './dog.js';
 import { edgeShade } from './voxel.js';
+import { SoftRenderer } from './soft.js';
 
 const PITCH = THREE.MathUtils.degToRad(46);   // lower = the face is seen more head-on (ChatGPT F14)
 const YAW = THREE.MathUtils.degToRad(-13);
@@ -39,7 +40,11 @@ export class Renderer {
   constructor(canvas, assets) {
     this.canvas = canvas;
     const dpr = window.devicePixelRatio || 1;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: dpr < 2, powerPreference: 'high-performance', stencil: false });
+    // three.js needs WebGL2; without it (older devices) a small software renderer draws the same world
+    const options = { antialias: dpr < 2, powerPreference: 'high-performance', stencil: false };
+    const context = canvas.getContext('webgl2', options);
+    this.gl = context ? new THREE.WebGLRenderer({ canvas, context, ...options }) : new SoftRenderer(canvas);
+    this.software = !context;
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -260,7 +265,7 @@ export class Renderer {
     this.mats.water[0].map.offset.x = (t * 0.01) % 1;
 
     this.particles.update(dt);
-    if (this.ghosts) this.ghosts.update(game, this.camera, this.gl.domElement, game.p.r, dt, now);   // other racers
+    if (this.ghosts) this.ghosts.update(game, this.camera, this.gl.domElement, pos, dt, now);   // other racers
     this.chicken.faceCamera(this.camera);   // the photo heads turn to face you
     if (this.dog.root.visible) this.dog.faceCamera(this.camera);
     this.gl.render(this.scene, this.camera);
