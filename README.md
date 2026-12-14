@@ -45,7 +45,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 
 **Race mode (live, different devices).** Open **Race**, one player starts a room (a code like `camp-48213`) and friends join with the code. The host starts the race; everyone gets a 3-2-1 countdown and flies the **same course** (shared seed) at the same time, seeing opponents as see-through fliers with name tags at their real position on the course, plus a live scoreboard. When everyone has crashed, all devices show the same winner (highest score, then distance) and the host can start a rematch. Late arrivals can jump into a race in progress. Race flights count like any other flight.
 
-- **Public version (no sign-in):** on GitHub Pages or any normal web host, races go through a free public MQTT broker (EMQX, with HiveMQ as a fallback) using [mqtt.js](https://github.com/mqttjs/MQTT.js) loaded from jsDelivr only when the Race screen opens. Anyone with the link can race; rooms are never listed publicly, you need the code. Only nicknames, character ids, positions and scores are sent.
+- **Public version (no sign-in):** on GitHub Pages or any normal web host, races go through free public MQTT brokers (EMQX and HiveMQ, both at once, so players meet as long as they share one) using [mqtt.js](https://github.com/mqttjs/MQTT.js) loaded from jsDelivr only when the Race screen opens. Anyone with the link can race; rooms are never listed publicly, you need the code (typing just the number works). Joining a code nobody is in says so instead of quietly opening an empty room. Only nicknames, character ids, positions and scores are sent.
 - **claude.ai version:** races use claude.ai's live room, which only admits signed-in people invited to the game (Share → by email). Others are pointed to the public version. `build.js` leaves the public-relay code out of `dist/artifact.html`, so the claude.ai copy loads no third-party scripts and talks to no outside servers.
 - The two versions can't race each other, and each keeps its own save.
 
@@ -78,7 +78,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ```sh
 node test.js              # 33 engine + progression tests (no dependencies)
 npm install               # once: Playwright (pinned to 1.63.0) plus a local MQTT broker for race tests
-node tests/e2e.js         # 56 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
+node tests/e2e.js         # 58 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
 node build.js             # -> dist/index.html, dist/artifact.html
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```

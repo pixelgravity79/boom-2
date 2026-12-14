@@ -1855,26 +1855,40 @@
       c.once('error', (e) => { clearTimeout(t); c.end(true); rej(e); });
     });
   }
+  // Connect to every broker at once and use all that answer: two players meet as long as they share at least
+  // one broker (with a first-come pick, a phone whose network blocks broker A ends up alone on broker B).
   async function connectPublicRoom() {
     await loadScript(MQTT_LIB);
     const brokers = Array.isArray(window.FLAPPY_MQTT_URLS) ? window.FLAPPY_MQTT_URLS : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
-    for (const url of brokers) { try { return publicRoom(await tryBroker(url)); } catch (e) { /* next broker */ } }
-    throw new Error('no broker reachable');
+    return new Promise((resolve, reject) => {
+      let room = null, left = brokers.length;
+      for (const url of brokers) {
+        tryBroker(url).then((c) => { if (!room) { room = publicRoom(); resolve(room); } room.addClient(c); })
+          .catch(() => {})
+          .finally(() => { if (--left === 0 && !room) reject(new Error('no broker reachable')); });
+      }
+    });
   }
-  function publicRoom(client) {
-    const me = 'p' + Math.random().toString(36).slice(2, 12), rooms = new Map();
+  function publicRoom() {
+    const me = 'p' + Math.random().toString(36).slice(2, 12), rooms = new Map(), clients = [];
     const freezeObj = (o) => Object.freeze(Object.assign({}, o));
-    client.on('message', (topic, buf) => {
+    const publish = (topic, body) => { for (const c of clients) if (c.connected) c.publish(topic, body); };
+    function onMessage(topic, buf) {
       const st = rooms.get(topic.slice(MQTT_NS.length)); if (!st) return;
       let m; try { m = JSON.parse(String(buf)); } catch (e) { return; }
       if (!m || typeof m.p !== 'string' || m.p.length > 24 || m.p === me) return;
       if (m.t === 'bye') { if (st.others.delete(m.p)) st.fire(); return; }
       const presence = m.s && typeof m.s === 'object' && !Array.isArray(m.s) ? m.s : {};
       st.others.set(m.p, { presence, at: Date.now() }); st.fire();
-      if (m.t === 'hello') st.send('pres');
-    });
-    // after a dropped connection the broker forgets subscriptions (clean session): re-subscribe and say hello
-    client.on('connect', () => { for (const st of rooms.values()) client.subscribe(MQTT_NS + st.name, () => st.send('hello')); });
+      if (m.t === 'hello') st.soon(); // answer newcomers (once, even when the hello arrives through two brokers)
+    }
+    function addClient(c) {
+      clients.push(c);
+      c.on('message', onMessage);
+      // after a dropped connection the broker forgets subscriptions (clean session): re-subscribe and say hello
+      c.on('connect', () => { for (const st of rooms.values()) c.subscribe(MQTT_NS + st.name, () => st.hello()); });
+      for (const st of rooms.values()) c.subscribe(MQTT_NS + st.name, () => st.hello());
+    }
     setInterval(() => {
       const t = Date.now();
       for (const st of rooms.values()) {
@@ -1887,7 +1901,9 @@
     window.addEventListener('pagehide', () => { for (const st of rooms.values()) st.send('bye'); });
     function open(name) {
       const st = { name, mine: {}, mineAt: Date.now(), others: new Map(), handlers: new Set(), snapshot: Object.freeze([]), sentAt: 0, pend: 0, fireT: 0 };
-      st.send = (kind) => { st.sentAt = Date.now(); if (client.connected) client.publish(MQTT_NS + name, JSON.stringify(kind === 'bye' ? { p: me, t: 'bye' } : { p: me, t: kind, s: st.mine })); };
+      st.send = (kind) => { st.sentAt = Date.now(); publish(MQTT_NS + name, JSON.stringify(kind === 'bye' ? { p: me, t: 'bye' } : { p: me, t: kind, s: st.mine })); };
+      st.soon = () => { const wait = 60 - (Date.now() - st.sentAt); if (wait <= 0) st.send('pres'); else if (!st.pend) st.pend = setTimeout(() => { st.pend = 0; st.send('pres'); }, wait); };
+      st.hello = () => { st.sentAt = Date.now(); publish(MQTT_NS + name, JSON.stringify({ p: me, t: 'hello', s: st.mine })); };
       st.snap = () => {
         const arr = [Object.freeze({ peer: me, by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: freezeObj(st.mine), updatedAt: st.mineAt })];
         for (const [peer, v] of st.others) arr.push(Object.freeze({ peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: freezeObj(v.presence), updatedAt: v.at }));
@@ -1899,22 +1915,21 @@
         presence(patch) {
           for (const k of Object.keys(patch)) { if (patch[k] === null) delete st.mine[k]; else st.mine[k] = patch[k]; }
           st.mineAt = Date.now();
-          const wait = 60 - (Date.now() - st.sentAt); // at most ~16 updates a second per room
-          if (wait <= 0) st.send('pres'); else if (!st.pend) st.pend = setTimeout(() => { st.pend = 0; st.send('pres'); }, wait);
+          st.soon(); // at most ~16 updates a second per room
           st.fire();
           return Promise.resolve();
         },
         peers: () => st.snapshot,
         onPeers(h) { st.handlers.add(h); setTimeout(() => h({ peers: st.snap(), joined: [], left: [], updated: [] }), 0); return () => st.handlers.delete(h); },
-        connected: () => client.connected,
-        leave() { st.send('bye'); client.unsubscribe(MQTT_NS + name); rooms.delete(name); st.handlers.clear(); return Promise.resolve(); },
+        connected: () => clients.some((c) => c.connected),
+        leave() { st.send('bye'); for (const c of clients) c.unsubscribe(MQTT_NS + name); rooms.delete(name); st.handlers.clear(); return Promise.resolve(); },
       };
       rooms.set(name, st);
-      client.subscribe(MQTT_NS + name, () => st.send('hello'));
+      for (const c of clients) c.subscribe(MQTT_NS + name, () => st.hello());
       return st;
     }
     const lobby = open('lobby');
-    return Object.assign({}, lobby.api, { isPublic: true, join: async (name) => (rooms.get(name) || open(name)).api });
+    return Object.assign({}, lobby.api, { isPublic: true, addClient, join: async (name) => (rooms.get(name) || open(name)).api });
   }
 
   /*PUBLIC-RELAY-END*/
@@ -1977,14 +1992,22 @@
       }, (e) => { R.avail = false; R.why = e && e.code; render(); });
     }
 
-    async function join(code) {
-      code = clean(code, 24).toLowerCase().replace(/\s+/g, '-');
-      if (!/^[a-z0-9][a-z0-9-]{2,23}$/.test(code)) { note('Room codes look like camp-4821.'); return; }
+    // "48213", "camp 48213", "Camp48213" and "#camp-48213" all mean camp-48213
+    function normCode(code) {
+      code = clean(code, 30).toLowerCase().replace(/^#/, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+      if (/^\d{3,6}$/.test(code)) code = 'camp-' + code;
+      return code.replace(/^camp(\d)/, 'camp-$1');
+    }
+    async function join(code, creating) {
+      code = normCode(code);
+      if (!/^[a-z0-9][a-z0-9-]{2,23}$/.test(code)) { note('Room codes look like camp-48213 (you can type just the number).'); return; }
       if (!R.room) return;
       if (R.rm) await leave();
       try { R.rm = await R.room.join('race-' + code); }
       catch (e) { R.rm = null; note(e && e.code === 'not_permitted' ? 'This game’s sharing settings don’t allow races for you.' : 'Couldn’t join that room. Try again.'); return; }
       R.code = code; R.j = Date.now(); R.joinT = now(); R.lastRace = null; R.rid = null; R.players = [];
+      R.joining = !creating; // joining someone else's room: say so until they show up
+      if (R.joining) setTimeout(render, 5200);
       if (!R.nick) R.nick = 'Player ' + (1 + Math.floor(Math.random() * 99));
       R.rm.presence({ ff: 1, nick: R.nick, ch: char0().id, j: R.j, st: 'wait', rid: null, d: 0, y: 300, sc: 0, race: null }).catch(() => {});
       R.rm.onPeers(onRoom, () => { R.rm = null; R.players = []; note('Lost the race room.'); render(); });
@@ -1998,6 +2021,7 @@
     }
     function onRoom(ch) {
       R.players = ch.peers.map(view).filter(Boolean);
+      if (R.players.length > 1) R.joining = false;
       const h = hostOf(R.players);
       // a race the host started before we arrived is joinable but doesn't yank us in
       if (h && h.race && h.race.id !== R.lastRace) {
@@ -2091,7 +2115,7 @@
           '<p class="sheet-sub">Race friends on their own phones: everyone flies the same course at the same time, and you can see each other.</p>' +
           '<label class="race-field"><span>Your name</span><input id="raceNick" maxlength="16" autocomplete="nickname" placeholder="Your name"></label>' +
           '<button class="btn btn-play" id="raceCreate"><span>Start a race room</span></button>' +
-          '<div class="race-join"><input id="raceCode" placeholder="Room code, like camp-4821" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn btn-alt" id="raceJoin">Join</button></div>' +
+          '<div class="race-join"><input id="raceCode" placeholder="Room code, like camp-48213" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn btn-alt" id="raceJoin">Join</button></div>' +
           '<div id="raceOpenWrap"><h3 class="set-h">Open races</h3><div id="raceOpen" class="race-list"></div></div>' +
           '<p id="raceAbout" class="about"></p>' +
         '</section>' +
@@ -2141,6 +2165,7 @@
       if (inThis && finished()) { const w = standings()[0]; st.textContent = w.me ? 'You won! \u{1F3C6}' : w.nick + ' wins with ' + w.sc + '!'; }
       else if (inThis) st.textContent = 'Race on… ' + liveRacers.filter((p) => p.st === 'fly').length + ' still flying';
       else if (running) st.textContent = 'A race is in progress. Jump in on the same course, or wait for the next one.';
+      else if (R.joining && R.players.length < 2) st.textContent = now() - R.joinT < 5000 ? 'Looking for room ' + R.code + '…' : 'Nobody is in ' + R.code + ' yet. Check the code with your friend' + (R.pub ? ', and make sure you both use ' + PUBLIC_SITE.replace(/^https:\/\//, '').replace(/\/$/, '') + '.' : ', and make sure you both opened the same link.');
       else st.textContent = R.players.length < 2 ? 'Waiting for friends to join… tell them the code.' : host ? R.players.length + ' players here. Ready when you are!' : 'Waiting for ' + (h ? h.nick : 'the host') + ' to start…';
       const startBtn = $('raceStart');
       startBtn.hidden = !host || (inThis && !finished()) || running;
@@ -2151,7 +2176,7 @@
     function onClick(e) {
       const id = e.target.closest('button') && e.target.closest('button').id, row = e.target.closest('[data-room]');
       if (row) { Sound.click(); setNick($('raceNick').value); join(row.dataset.room); return true; }
-      if (id === 'raceCreate') { Sound.click(); setNick($('raceNick').value); msg = ''; join('camp-' + (R.pub ? 10000 + Math.floor(Math.random() * 90000) : 1000 + Math.floor(Math.random() * 9000))); return true; }
+      if (id === 'raceCreate') { Sound.click(); setNick($('raceNick').value); msg = ''; join('camp-' + (R.pub ? 10000 + Math.floor(Math.random() * 90000) : 1000 + Math.floor(Math.random() * 9000)), true); return true; }
       if (id === 'raceRetry') { Sound.click(); R.avail = null; R.why = ''; connectPublic(); return true; }
       if (id === 'raceJoin') { Sound.click(); setNick($('raceNick').value); msg = ''; join($('raceCode').value); return true; }
       if (id === 'raceStart') { Sound.click(); start(); return true; }

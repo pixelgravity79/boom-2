@@ -360,9 +360,9 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
   try { broker = await require('./mqtt-broker').startBroker(); } catch (e) { console.log('  (skipped: run npm install for the local test broker)'); }
   if (broker) {
     const errors = [];
-    const device = async (who, dev) => {
+    const device = async (who, dev, urls) => {
       const ctx = await browser.newContext(dev);
-      await ctx.addInitScript((u) => { window.FLAPPY_MQTT_URLS = [u]; }, broker.url);
+      await ctx.addInitScript((u) => { window.FLAPPY_MQTT_URLS = u; }, urls || [broker.url]);
       await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
       await ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', (r) => r.fulfill({ path: path.join(ROOT, 'node_modules/mqtt/dist/mqtt.min.js'), contentType: 'text/javascript' }));
       const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(who + ': ' + e.message));
@@ -381,7 +381,8 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await B.click('#raceBtn');
       await B.waitForFunction(() => FlappyLab.race().avail === true, null, { timeout: 10000 });
       ok(!(await B.isVisible('#raceOpenWrap')), 'no public open-races list');
-      await B.fill('#raceNick', 'Sam'); await B.fill('#raceCode', code); await B.click('#raceJoin');
+      // typing just the number must find camp-NNNNN (it used to open a separate, empty room)
+      await B.fill('#raceNick', 'Sam'); await B.fill('#raceCode', code.replace('camp-', '')); await B.click('#raceJoin');
       await A.waitForFunction(() => FlappyLab.race().players.length === 2, null, { timeout: 8000 });
       await B.waitForFunction(() => FlappyLab.race().players.length === 2, null, { timeout: 8000 });
     });
@@ -413,8 +414,27 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await B.click('#raceLeave');
       await A.waitForFunction(() => FlappyLab.race().players.length === 1, null, { timeout: 8000 });
     });
+    await check('joining a code nobody is in says so (instead of looking like a new race)', async () => {
+      await B.fill('#raceCode', '99999'); await B.click('#raceJoin');
+      await B.waitForFunction(() => document.getElementById('raceStatus').textContent.includes('Looking for room camp-99999'), null, { timeout: 3000 });
+      await B.waitForFunction(() => document.getElementById('raceStatus').textContent.includes('Nobody is in camp-99999'), null, { timeout: 8000 });
+      await B.click('#raceLeave');
+    });
+    // one phone reaches both brokers, the other only the second: they must still meet
+    const broker2 = await require('./mqtt-broker').startBroker();
+    const c = await device('C', devices['iPhone 13'], [broker.url, broker2.url]), d = await device('D', devices['Pixel 7'], [broker2.url]);
+    await check('players on different public servers still meet (shared second server)', async () => {
+      await c.p.click('#raceBtn'); await c.p.waitForFunction(() => FlappyLab.race().avail === true, null, { timeout: 10000 });
+      await c.p.fill('#raceNick', 'Cat'); await c.p.click('#raceCreate');
+      await c.p.waitForFunction(() => FlappyLab.race().code, null, { timeout: 5000 });
+      const code = await c.p.evaluate(() => FlappyLab.race().code);
+      await d.p.click('#raceBtn'); await d.p.waitForFunction(() => FlappyLab.race().avail === true, null, { timeout: 10000 });
+      await d.p.fill('#raceNick', 'Dee'); await d.p.fill('#raceCode', code); await d.p.click('#raceJoin');
+      await c.p.waitForFunction(() => FlappyLab.race().players.length === 2, null, { timeout: 8000 });
+      await d.p.waitForFunction(() => FlappyLab.race().players.length === 2, null, { timeout: 8000 });
+    });
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
-    await a.ctx.close(); await b.ctx.close(); await broker.close();
+    await a.ctx.close(); await b.ctx.close(); await c.ctx.close(); await d.ctx.close(); await broker.close(); await broker2.close();
   }
 
   console.log('\nSecret flier');
