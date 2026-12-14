@@ -240,7 +240,19 @@ img{-webkit-user-drag:none;user-select:none}
 .rb i{font:14px var(--fd);font-style:normal}
 .rb.me span{color:var(--sun)}
 .rb.out{opacity:.5}
+.race-upd{display:flex;align-items:center;gap:10px;background:#d4f8dc;border:3px solid var(--ink);border-radius:16px;padding:8px 8px 8px 12px;font-weight:800;font-size:14px;line-height:1.35;margin-bottom:12px}
+.race-upd .btn{flex:none;min-height:42px;padding:6px 14px;font-size:17px}
+.race-site{background:#fff6d6;border:2.5px dashed var(--ink);border-radius:14px;padding:8px 12px;font-weight:800;font-size:13.5px;line-height:1.45;margin:-4px 0 12px}
+.race-site a,.race-note a{color:var(--grape)}
+.race-how{text-align:center;font-weight:700;font-size:13.5px;line-height:1.45;color:var(--muted);margin:0 4px 10px}
+.race-invite{display:flex;align-items:center;justify-content:center;gap:7px;margin:0 auto 12px;padding:7px 16px;border:3px solid var(--ink);border-radius:999px;background:#fff;box-shadow:0 3px 0 var(--ink);font:800 15px var(--ft);color:var(--ink);cursor:pointer}
+.race-invite:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.race-invite svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
+.update-pill{display:flex;align-items:center;gap:8px;padding:6px 16px;border:3px solid var(--ink);border-radius:999px;background:#d4f8dc;box-shadow:0 3px 0 var(--ink);font:800 14px var(--ft);color:var(--ink);cursor:pointer;margin-bottom:-4px}
+.update-pill b{font:17px var(--fd);font-weight:400}
+.update-pill:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .race-note{background:#ffe1e5;border:3px solid var(--ink);border-radius:16px;padding:10px 12px;font-weight:800;font-size:14px;margin-bottom:12px}
+.race-note.ok{background:#d4f8dc}
 .race-field{display:flex;flex-direction:column;gap:4px;font-weight:800;font-size:14px;margin-bottom:12px}
 .race input{font:800 16px var(--ft);color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:14px;padding:10px 12px;width:100%;user-select:text;-webkit-user-select:text}
 .race .btn-play{margin:4px auto 14px;display:flex}

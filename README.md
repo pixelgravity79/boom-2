@@ -45,9 +45,10 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 
 **Race mode (live, different devices).** Open **Race**, one player starts a room (a code like `camp-48213`) and friends join with the code. The host starts the race; everyone gets a 3-2-1 countdown and flies the **same course** (shared seed) at the same time, seeing opponents as see-through fliers with name tags at their real position on the course, plus a live scoreboard. When everyone has crashed, all devices show the same winner (highest score, then distance) and the host can start a rematch. Late arrivals can jump into a race in progress. Race flights count like any other flight.
 
-- **Public version (no sign-in):** on GitHub Pages or any normal web host, races go through free public MQTT brokers (EMQX and HiveMQ, both at once, so players meet as long as they share one) using [mqtt.js](https://github.com/mqttjs/MQTT.js) loaded from jsDelivr only when the Race screen opens. Anyone with the link can race; rooms are never listed publicly, you need the code (typing just the number works). Joining a code nobody is in says so instead of quietly opening an empty room. Only nicknames, character ids, positions and scores are sent.
+- **Public version (no sign-in):** on GitHub Pages or any normal web host, races go through free public MQTT brokers (EMQX and HiveMQ, both at once, so players meet as long as they share one) using [mqtt.js](https://github.com/mqttjs/MQTT.js) loaded from jsDelivr only when the Race screen opens. Anyone with the link can race; rooms are never listed publicly, you need the code (typing just the number works) or an **invite link** (`…/boom-2/#race=camp-48213`, from **Copy invite link** in the room), which opens the game straight into that room. Joining a code nobody is in says so instead of quietly opening an empty room, and tapping Join while the server is still connecting joins as soon as it answers. Only nicknames, character ids, positions and scores are sent.
 - **claude.ai version:** races use claude.ai's live room, which only admits signed-in people invited to the game (Share → by email). Others are pointed to the public version. `build.js` leaves the public-relay code out of `dist/artifact.html`, so the claude.ai copy loads no third-party scripts and talks to no outside servers.
-- The two versions can't race each other, and each keeps its own save.
+- The two versions can't race each other, and each keeps its own save. Their codes differ so each can spot the other's: claude.ai makes 4-digit codes (`camp-4821`), the public site 5-digit ones (`camp-48213`). Typing the other version's code explains where that room lives instead of opening an empty room.
+- **Staying on the same version:** browsers may keep GitHub Pages files for about 10 minutes, and an open tab keeps whatever it loaded. `build.js` stamps a build id into `index.html` (a `ff-build` meta tag and `?v=` on its own CSS/JS) and writes it to `version.json`. The public page compares the two: right after opening it switches itself to the new version (once per version, so it never loops), later it shows **New version ready! Tap to update** on the title screen and an **Update** banner on the Race screen. Race presence carries a protocol version, so a player on an older game shows up as "old version: reload".
 
 **World:** parallax mountains, lake, camp cabin and pine forest; the day turns to sunset, night (stars, moon, fireflies, shooting stars, a marshmallow-stealing UFO) and dawn as you fly; hot-air balloons and geese by day. The title screen matches your real clock.
 
@@ -66,7 +67,8 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 | `game.js` | renderer, audio synth, input, menus, unlock ceremony, share card |
 | `index.html`, `style.css` | markup and styles |
 | `assets/char1-8.webp` | character sprites |
-| `build.js` | builds `dist/index.html` (single file) and `dist/artifact.html` (same page without the html/head/body skeleton) |
+| `build.js` | builds `dist/index.html` (single file) and `dist/artifact.html` (same page without the html/head/body skeleton); stamps the build id into `index.html` and `version.json` |
+| `version.json` | the current build id, which open tabs compare with their own to know when to update |
 | `test.js` | Node regression tests for engine + progression |
 | `tests/e2e.js` | Playwright browser tests with iPhone / Pixel / iPad / desktop emulation |
 | `tests/mock-room.js` | test-only stand-in for claude.ai's live room, so two pages can race like two devices |
@@ -76,10 +78,10 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ## Test and build
 
 ```sh
-node test.js              # 33 engine + progression tests (no dependencies)
+node test.js              # 34 engine, progression and build-stamp tests (no dependencies)
 npm install               # once: Playwright (pinned to 1.63.0) plus a local MQTT broker for race tests
-node tests/e2e.js         # 58 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
-node build.js             # -> dist/index.html, dist/artifact.html
+node tests/e2e.js         # 67 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
+node build.js             # -> dist/index.html, dist/artifact.html, and stamps index.html + version.json (run before committing)
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```
 

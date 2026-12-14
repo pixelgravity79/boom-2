@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
 const PAGE = process.argv[2] === 'dist' ? '/dist/index.html' : '/index.html';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json' };
 
 function serve() {
   const srv = http.createServer((req, res) => {
@@ -307,6 +307,17 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     const errors = [];
     const openP = async (who) => { const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(who + ': ' + e.message)); await p.goto(url); await p.waitForFunction(() => window.FlappyLab && FlappyLab.mode() === 'title'); return p; };
     const A = await openP('A'), B = await openP('B');
+    await check('claude.ai copy: says where rooms work, and a public-site code (5 digits) points there', async () => {
+      await B.click('#raceBtn');
+      await B.waitForFunction(() => FlappyLab.race().avail === true, null, { timeout: 5000 });
+      ok(await B.isVisible('#raceSite'), 'claude.ai lobby explains its rooms are claude.ai-only');
+      await B.fill('#raceCode', '48213'); await B.click('#raceJoin');
+      await B.waitForSelector('#raceNote:not([hidden])', { timeout: 3000 });
+      const t = await B.textContent('#raceNote');
+      ok(t.includes('camp-48213') && t.includes('public version'), t);
+      ok(!(await B.evaluate(() => FlappyLab.race().code)), 'did not open an empty room');
+      await B.fill('#raceCode', ''); await B.click('#sheetClose');
+    });
     await check('host creates a room; the other device sees it in Open races and joins', async () => {
       await A.click('#raceBtn'); await A.fill('#raceNick', 'Alex'); await A.click('#raceCreate');
       await A.waitForFunction(() => FlappyLab.race().code, null, { timeout: 5000 });
@@ -360,13 +371,17 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
   try { broker = await require('./mqtt-broker').startBroker(); } catch (e) { console.log('  (skipped: run npm install for the local test broker)'); }
   if (broker) {
     const errors = [];
-    const device = async (who, dev, urls) => {
+    const device = async (who, dev, urls, o = {}) => {
       const ctx = await browser.newContext(dev);
       await ctx.addInitScript((u) => { window.FLAPPY_MQTT_URLS = u; }, urls || [broker.url]);
+      if (o.nick) await ctx.addInitScript((n) => { localStorage.setItem('flappy-fellas-nick', n); }, o.nick);
       await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-      await ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', (r) => r.fulfill({ path: path.join(ROOT, 'node_modules/mqtt/dist/mqtt.min.js'), contentType: 'text/javascript' }));
+      await ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', async (r) => {
+        if (o.slow) await new Promise((res) => setTimeout(res, o.slow)); // a slow network: the server takes a while to answer
+        r.fulfill({ path: path.join(ROOT, 'node_modules/mqtt/dist/mqtt.min.js'), contentType: 'text/javascript' });
+      });
       const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(who + ': ' + e.message));
-      await p.goto(url); await p.waitForFunction(() => window.FlappyLab && FlappyLab.mode() === 'title');
+      await p.goto(url + (o.hash || '')); await p.waitForFunction(() => window.FlappyLab && FlappyLab.mode() === 'title');
       return { ctx, p };
     };
     const a = await device('A', devices['iPhone 13']), b = await device('B', devices['Pixel 7']);
@@ -420,6 +435,74 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await B.waitForFunction(() => document.getElementById('raceStatus').textContent.includes('Nobody is in camp-99999'), null, { timeout: 8000 });
       await B.click('#raceLeave');
     });
+    await check('a 4-digit code (made in the claude.ai copy) explains itself instead of opening an empty room', async () => {
+      await B.fill('#raceCode', 'camp-9857'); await B.click('#raceJoin');
+      await B.waitForSelector('#raceNote:not([hidden])', { timeout: 3000 });
+      const t = await B.textContent('#raceNote');
+      ok(t.includes('camp-9857') && t.includes('claude.ai') && t.includes('pixelgravity79.github.io/boom-2'), t);
+      ok(!(await B.evaluate(() => FlappyLab.race().code)), 'stayed in the lobby');
+    });
+    await check('the room shows where friends join, and Copy invite link copies a link into this room', async () => {
+      const code = await A.evaluate(() => FlappyLab.race().code);
+      ok(code, 'host still in the room');
+      const how = await A.textContent('#raceHow');
+      ok(how.includes('pixelgravity79.github.io/boom-2') && how.includes(code.slice(5)), how);
+      await a.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
+      await A.evaluate(() => { try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch (e) { /* fine */ } });
+      await A.click('#raceInvite');
+      await A.waitForFunction(() => document.querySelector('#raceInvite span').textContent === 'Link copied!', null, { timeout: 3000 });
+      const link = await A.evaluate(() => navigator.clipboard.readText());
+      ok(link === url + '#race=' + code, link);
+    });
+    await check('invite link with a saved name: opens straight into the room (no code to type)', async () => {
+      const code = await A.evaluate(() => FlappyLab.race().code);
+      const f = await device('F', devices['Pixel 7'], null, { hash: '#race=' + code, nick: 'Fin' });
+      await f.p.waitForFunction((c) => FlappyLab.race().code === c && FlappyLab.race().players.length === 2, code, { timeout: 10000 });
+      await A.waitForFunction(() => FlappyLab.race().players.some((p) => p.nick === 'Fin'), null, { timeout: 8000 });
+      ok(!(await f.p.evaluate(() => location.hash)), 'invite removed from the address once joined');
+      await f.p.click('#raceLeave'); await f.ctx.close();
+      await A.waitForFunction(() => FlappyLab.race().players.length === 1, null, { timeout: 8000 });
+    });
+    await check('invite link without a name: Race opens with the code filled in, then name + Join', async () => {
+      const code = await A.evaluate(() => FlappyLab.race().code);
+      const g = await device('G', devices['iPhone 13'], null, { hash: '#race=' + code.slice(5) });
+      await g.p.waitForSelector('#raceCode', { timeout: 5000 });
+      ok((await g.p.inputValue('#raceCode')) === code, await g.p.inputValue('#raceCode'));
+      await g.p.waitForFunction(() => document.getElementById('raceNote').textContent.includes('invited'), null, { timeout: 8000 });
+      await g.p.fill('#raceNick', 'Gus'); await g.p.click('#raceJoin');
+      await A.waitForFunction(() => FlappyLab.race().players.some((p) => p.nick === 'Gus'), null, { timeout: 8000 });
+      await g.p.click('#raceLeave'); await g.ctx.close();
+      await A.waitForFunction(() => FlappyLab.race().players.length === 1, null, { timeout: 8000 });
+    });
+    await check('Join tapped while the server is still connecting: waits, then joins (it used to do nothing)', async () => {
+      const code = await A.evaluate(() => FlappyLab.race().code);
+      const e = await device('E', devices['Pixel 7'], null, { slow: 2500 });
+      await e.p.click('#raceBtn');
+      await e.p.fill('#raceNick', 'Eve'); await e.p.fill('#raceCode', code); await e.p.click('#raceJoin');
+      const t = await e.p.textContent('#raceNote');
+      ok(t.includes('Connecting') && t.includes('join ' + code), t);
+      await e.p.waitForFunction((c) => FlappyLab.race().code === c && FlappyLab.race().players.length === 2, code, { timeout: 15000 });
+      await A.waitForFunction(() => FlappyLab.race().players.some((p) => p.nick === 'Eve' && p.v === 2), null, { timeout: 8000 });
+      await e.p.click('#raceLeave'); await e.ctx.close();
+    });
+    await check('a player on an older version shows up as needing a reload', async () => {
+      await A.evaluate(() => FlappyLab.race()); // host room still open
+      const code = await A.evaluate(() => FlappyLab.race().code);
+      const old = await device('O', devices['Pixel 7']);
+      // pretend to be a pre-version game: same messages, no v field
+      await old.p.evaluate(async (c) => {
+        const m = window.mqtt || (await new Promise((r) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js'; sc.onload = () => r(window.mqtt); document.head.append(sc); }));
+        const cl = m.connect(window.FLAPPY_MQTT_URLS[0]);
+        await new Promise((r) => cl.on('connect', r));
+        const msg = JSON.stringify({ p: 'oldie123', t: 'hello', s: { ff: 1, nick: 'Olly', ch: 'razz', j: Date.now() + 1e9, st: 'wait', rid: null, d: 0, y: 300, sc: 0, race: null } });
+        cl.publish('flappyfellas-q7x2/v1/race-' + c, msg);
+        window.__old = setInterval(() => cl.publish('flappyfellas-q7x2/v1/race-' + c, msg.replace('"hello"', '"pres"')), 2000);
+      }, code);
+      await A.waitForFunction(() => document.getElementById('racePlayers').textContent.includes('Olly'), null, { timeout: 8000 });
+      ok((await A.textContent('#racePlayers')).includes('old version'), await A.textContent('#racePlayers'));
+      ok(!(await A.isVisible('#raceUpd')), 'the newer game itself is not told to update');
+      await old.ctx.close();
+    });
     // one phone reaches both brokers, the other only the second: they must still meet
     const broker2 = await require('./mqtt-broker').startBroker();
     const c = await device('C', devices['iPhone 13'], [broker.url, broker2.url]), d = await device('D', devices['Pixel 7'], [broker2.url]);
@@ -435,6 +518,40 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     });
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
     await a.ctx.close(); await b.ctx.close(); await c.ctx.close(); await d.ctx.close(); await broker.close(); await broker2.close();
+  }
+
+  console.log('\nUpdates (a tab still running an old copy)');
+  {
+    await check('up to date: no update prompt, and the address is left alone', async () => {
+      const g = await openGame(browser, url, devices['iPhone 13']);
+      await g.page.waitForTimeout(900);
+      ok(!(await g.page.isVisible('#updateBtn')), 'no prompt');
+      ok(g.page.url() === url, g.page.url());
+      ok(g.errors.length === 0, g.errors.join(' | '));
+      await g.ctx.close();
+    });
+    await check('old copy just opened: swaps itself for the new version once, then offers a button (never loops)', async () => {
+      const ctx = await browser.newContext(devices['Pixel 7']);
+      await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+      await ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', (r) => r.abort());
+      await ctx.route('**/version.json*', (r) => r.fulfill({ contentType: 'application/json', body: '{"build":"0123456789"}' }));
+      const page = await ctx.newPage();
+      const loads = []; // page requests (the game tidies ?v= from the address before 'load' fires)
+      page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads.push(r.url()); });
+      await page.goto(url);
+      // first check: reload to ?v=0123456789. The page served is still the old build here, so the second check offers a button
+      await page.waitForSelector('#updateBtn:not([hidden])', { timeout: 10000 });
+      ok(loads.length === 2 && loads[1].includes('?v=0123456789'), loads.join(' , '));
+      ok(!page.url().includes('?v='), 'address tidied: ' + page.url());
+      await page.waitForTimeout(1500);
+      ok(loads.length === 2, 'reloaded again: ' + loads.join(' , '));
+      await page.click('#raceBtn');
+      await page.waitForSelector('#raceUpd:not([hidden])', { timeout: 5000 });
+      await Promise.all([page.waitForEvent('load'), page.click('#raceUpdate')]);
+      await page.waitForFunction(() => window.FlappyLab && FlappyLab.mode() === 'title');
+      ok(loads.length === 3 && loads[2].includes('?v=0123456789'), 'Update button reloads: ' + loads.join(' , '));
+      await ctx.close();
+    });
   }
 
   console.log('\nSecret flier');

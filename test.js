@@ -435,3 +435,15 @@ test('quips cover every outcome', () => {
   for (const r of cases) for (const x of [0, 0.5, 0.99]) { const q = P.quip(r, s, { soClose: r.score === 49 }, x); assert.equal(typeof q, 'string'); assert.ok(q.length > 3); }
   assert.match(P.quip(runOf({ flaps: 0 }), s, {}, 0), /floor|flapping|Gravity/);
 });
+
+test('the public page is stamped with the current build (run node build.js before committing)', () => {
+  const fs = require('fs');
+  const B = require('./build');
+  const id = B.buildId(), html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+  assert.match(id, /^[0-9a-f]{10}$/);
+  assert.equal(JSON.parse(fs.readFileSync(__dirname + '/version.json', 'utf8')).build, id, 'version.json is out of date');
+  assert.ok(html.includes('<meta name="ff-build" content="' + id + '">'), 'index.html build meta is out of date');
+  for (const f of ['style.css', 'engine.js', 'progress.js', 'game.js']) assert.ok(html.includes(f + '?v=' + id + '"'), f + ' link is not stamped');
+  // stamping is stable: the stamps themselves never change the id
+  assert.equal(B.stamp(B.stamp(html, 'abc'), id), html);
+});
