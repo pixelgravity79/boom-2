@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
 const PAGE = process.argv[2] === 'dist' ? '/dist/index.html' : '/index.html';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 function serve() {
   const srv = http.createServer((req, res) => {
@@ -54,6 +54,19 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
   for (const [name, device] of [['iPhone 13', devices['iPhone 13']], ['Pixel 7', devices['Pixel 7']]]) {
     console.log('\n' + name);
     const { ctx, page, errors } = await openGame(browser, url, device);
+    if (name === 'iPhone 13') await check('tab icon (and home-screen icons on the hosted page) are linked and load', async () => {
+      const links = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')].map((l) => ({ rel: l.rel, href: l.href })));
+      ok(links.some((l) => l.rel === 'icon'), 'no tab icon');
+      if (PAGE === '/index.html') ok(links.some((l) => l.rel === 'apple-touch-icon') && links.some((l) => l.rel === 'manifest'), 'home-screen icon links missing');
+      for (const l of links) {
+        const r = await page.evaluate(async (h) => { const res = await fetch(h); const buf = new Uint8Array(await res.arrayBuffer()); return { ok: res.ok, n: buf.length, head: Array.from(buf.slice(0, 4)) }; }, l.href);
+        ok(r.ok && r.n > 100, l.href.slice(0, 60) + ' ' + JSON.stringify(r));
+        if (l.rel === 'manifest') {
+          const m = await page.evaluate(async (h) => (await fetch(h)).json(), l.href);
+          for (const ic of m.icons) { const res = await page.evaluate(async (h) => (await fetch(h)).ok, new URL(ic.src, l.href).href); ok(res, 'manifest icon ' + ic.src); }
+        }
+      }
+    });
     await check('title screen renders, no horizontal scroll, sprites loaded', async () => {
       ok(await page.isVisible('#playBtn'), 'play button');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

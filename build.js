@@ -47,7 +47,10 @@ function build() {
     assets[f.replace(/\.webp$/, '')] = 'data:image/webp;base64,' + fs.readFileSync(path.join(root, 'assets', f)).toString('base64');
   }
   html = html.replace(/<!--ASSETS-->[\s\S]*?<!--\/ASSETS-->/, '<script>window.FLAPPY_ASSETS=' + JSON.stringify(assets) + ';</script>');
-  if (/<!--INLINE|src="(engine|progress|game)\.js[?"]|href="style\.css[?"]/.test(html)) throw new Error('something was not inlined');
+  // the single file carries its tab icon inline; home-screen icons and the manifest stay with the hosted copy
+  html = html.replace(/<link rel="icon" href="icons\/icon\.ico"([^>]*)>/, (_, rest) => '<link rel="icon" href="data:image/x-icon;base64,' + fs.readFileSync(path.join(root, 'icons/icon.ico')).toString('base64') + '"' + rest + '>')
+    .replace(/<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*href="(?:icons\/|manifest)[^>]*>\n/g, '');
+  if (/<!--INLINE|src="(engine|progress|game)\.js[?"]|href="style\.css[?"]|href="(icons\/|manifest)/.test(html)) throw new Error('something was not inlined');
 
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dist/index.html'), html);
