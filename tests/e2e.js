@@ -632,6 +632,47 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     await ctx.close();
   }
 
+  console.log('\nSmallest phone (320x568)');
+  {
+    const seed = () => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', 1);
+      localStorage.setItem('flappy-fellas-save-v2', JSON.stringify({ best: 57, unlocked: ['razz', 'critic'], seen: ['razz'], pendingReveal: ['critic'], selected: 'razz', stats: { runs: 41, mallows: 26, totalScore: 900 }, bestByChar: { razz: 57 } })); };
+    const { ctx, page, errors } = await openGame(browser, url, devices['iPhone SE'], seed);
+    const vh = page.viewportSize().height;
+    await check('unlock ceremony fits: both buttons on screen', async () => {
+      await page.waitForSelector('#reveal:not([hidden])', { timeout: 5000 });
+      await page.mouse.click(160, 300);
+      await page.waitForSelector('#revealLater:visible', { timeout: 6000 });
+      await page.waitForTimeout(600);
+      for (const sel of ['#revealUse', '#revealLater']) { const b = await page.locator(sel).boundingBox(); ok(b && b.y >= 0 && b.y + b.height <= vh, sel + ' off screen: ' + JSON.stringify(b)); }
+      await page.click('#revealLater');
+      await page.waitForSelector('#reveal', { state: 'hidden', timeout: 5000 });
+    });
+    await check('race buttons and code box fit on one line', async () => {
+      await ctx.route('**/npm/mqtt@*/dist/mqtt.min.js', (r) => r.abort());
+      await page.click('#raceBtn');
+      await page.waitForSelector('#raceRetry:not([hidden])', { timeout: 8000 }); // no server in this check: only the layout matters
+      await page.evaluate(() => { document.getElementById('raceOut').hidden = false; });
+      const h = (await page.locator('#raceCreate').boundingBox()).height;
+      ok(h < 72, 'Start a race room wraps: ' + h + 'px tall');
+      const fits = await page.evaluate(() => { const i = document.getElementById('raceCode'), c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(i);
+        c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 1; });
+      ok(fits, 'placeholder cut off');
+      await page.click('#sheetClose');
+    });
+    await check('game over: the flier sits between the tip and the speech bubble, overlapping neither', async () => {
+      await page.click('#playBtn', { force: true }); await tapStage(page);
+      await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
+      await page.waitForTimeout(900);
+      const r = await page.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), tip = document.getElementById('overTip'), q = document.querySelector('.bubble-quip');
+        return { f: FlappyLab.overFlier(), tipBottom: tip.getBoundingClientRect().bottom - st.top, tipShown: getComputedStyle(tip).visibility !== 'hidden', bubbleTop: q.offsetTop }; });
+      ok(!r.tipShown || r.tipBottom <= r.f.top + 1, 'tip overlaps the flier: ' + JSON.stringify(r));
+      ok(r.f.bottom <= r.bubbleTop + 12, 'flier overlaps the bubble: ' + JSON.stringify(r));
+      ok(r.f.scale >= 0.5, 'flier too small: ' + r.f.scale);
+    });
+    await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
+    await ctx.close();
+  }
+
   await browser.close();
   srv.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

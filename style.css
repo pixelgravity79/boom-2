@@ -111,7 +111,7 @@ img{-webkit-user-drag:none;user-select:none}
 .chip-daily{background:var(--grape)}
 .chip-shield{background:#2b8fd6}
 .chip-shield i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#9be7ff 50%,#c08bff)}
-.pill{display:flex;align-items:center;gap:8px;width:min(250px,70%);margin:8px auto 0;padding:4px 10px 4px 4px;border-radius:999px;background:#1d1442b8;border:2px solid #ffffff40;color:#fff;transition:opacity .4s}
+.pill{display:flex;align-items:center;gap:8px;width:min(260px,84%);margin:8px auto 0;padding:4px 10px 4px 4px;border-radius:999px;background:#1d1442b8;border:2px solid #ffffff40;color:#fff;transition:opacity .4s}
 .pill.faded{opacity:.35}
 .pill-face{flex:none;width:28px;height:28px;border-radius:50%;background:#ffffff26;overflow:hidden;display:grid;place-items:center}
 .pill-face img{width:32px;height:32px;object-fit:contain;filter:brightness(0) invert(1) opacity(.8)}
@@ -167,7 +167,7 @@ img{-webkit-user-drag:none;user-select:none}
 .over-next{margin:12px 0 14px;font:800 14px var(--ft);color:var(--muted);text-align:center}
 .over-next b{color:var(--ink)}
 .panel-over .btn-play{margin:0 auto;display:flex;min-height:60px;font-size:28px}
-.over-tip{font:800 13px var(--ft);color:#fff;opacity:.85;text-shadow:0 1px 2px #000a;order:-1;margin-bottom:auto;margin-top:58px}
+.over-tip{font:800 13px var(--ft);color:#fff;opacity:.85;text-shadow:0 1px 2px #000a;order:-1;margin-bottom:auto;margin-top:8px;text-align:center}
 
 /* sheet */
 .sheet{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(#120b2e00 0%,#120b2e66 30%,#120b2ecc)}
@@ -255,7 +255,7 @@ img{-webkit-user-drag:none;user-select:none}
 .race-note.ok{background:#d4f8dc}
 .race-field{display:flex;flex-direction:column;gap:4px;font-weight:800;font-size:14px;margin-bottom:12px}
 .race input{font:800 16px var(--ft);color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:14px;padding:10px 12px;width:100%;user-select:text;-webkit-user-select:text}
-.race .btn-play{margin:4px auto 14px;display:flex}
+.race .btn-play{margin:4px auto 14px;display:flex;white-space:nowrap}
 .race-join{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:8px}
 .race-join .btn{min-height:48px}
 .race-list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
@@ -291,7 +291,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
 .reveal-inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;width:min(330px,86%);padding:calc(var(--st) + 10px) 0 calc(var(--sb) + 10px)}
 .reveal-kicker{font:32px/1.05 var(--fd);color:var(--sun);text-align:center;text-shadow:3px 3px 0 var(--ink),-3px 3px 0 var(--ink),3px -3px 0 var(--ink),-3px -3px 0 var(--ink),0 7px 0 var(--ink);animation:drop .5s cubic-bezier(.2,1.5,.4,1) both}
 @keyframes drop{from{transform:translateY(-40px) scale(.6);opacity:0}}
-.tcard-wrap{width:72%;perspective:900px}
+.tcard-wrap{width:min(72%,31vh);perspective:900px}
 .tcard-wrap .tcard{transform-style:preserve-3d}
 .tcard-wrap.charge .tcard{animation:charge 1.6s ease-in both}
 @keyframes charge{0%{transform:scale(.6);opacity:0}15%{transform:scale(1);opacity:1}30%{transform:rotate(-2deg)}40%{transform:rotate(2deg)}50%{transform:rotate(-3deg) scale(1.02)}60%{transform:rotate(3deg) scale(1.03)}70%{transform:rotate(-4deg) scale(1.05)}80%{transform:rotate(5deg) scale(1.06)}90%{transform:rotate(-6deg) scale(1.08)}100%{transform:rotate(0) scale(1.1)}}
@@ -342,5 +342,8 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
 .rm *,.rm *::before,.rm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 @media (prefers-reduced-motion:reduce){.logo-a,.logo-b,.rays,.btn-play.breathe,.tcard.legend::after{animation:none!important}}
 @media (max-height:640px){.btn-play{min-height:58px;font-size:28px}.tile{height:58px}.logo{width:min(70%,270px)}.panel{padding:14px}.medal{width:70px;height:70px}.os b{font-size:34px}}
+@media (max-height:600px){.reveal-inner{gap:10px}.reveal-kicker{font-size:28px}.reveal-text{min-height:0}.reveal-text h3{font-size:28px}.reveal-text p{font-size:14px}.reveal-btns .btn-play{min-height:52px;font-size:21px}
+  .over{gap:8px}.bubble-quip{font-size:15px;padding:8px 14px}.medal{width:62px;height:62px}.os b{font-size:30px}.over-stats{margin-top:8px}.over-stats span{font-size:12px;padding:3px 8px}.over-badges{margin-top:8px}.over-badges span{font-size:12px}.over-next{margin:8px 0 10px}.panel-over .btn-play{min-height:52px;font-size:24px}}
+@media (max-width:360px){.race .btn-play{font-size:26px;min-height:60px}.race-code b{font-size:30px}}
 @media (max-width:400px){.cards .cslot:not(.wide) .tc-name{font-size:16px;padding-left:5px;padding-right:5px}.panel-share .btn-play{font-size:19px;padding:8px 12px}.title{padding-left:max(9px,var(--sl));padding-right:max(9px,var(--sr))}.menu-row{gap:5px}.tile{font-size:12px;letter-spacing:-.01em;border-width:2.5px}.tile svg{width:22px;height:22px}.best-row{gap:6px}.best-row .chip{font-size:14px;padding:0 9px;height:30px;gap:4px}}
 @media (max-width:350px){.menu-row{gap:6px}.tile{font-size:13px}.row3 .btn{font-size:15px}}

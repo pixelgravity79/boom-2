@@ -966,10 +966,15 @@
     requestAnimationFrame(() => {
       // offsetTop ignores the slide-in transform, so this is where the bubble comes to rest
       const b = document.querySelector('.bubble-quip'), tip = $('overTip');
-      const topY = toWorldY(tip.offsetTop + tip.offsetHeight), botY = toWorldY(b.offsetTop);
-      // sit just above the speech bubble, as big as the free space allows
-      overAnchor.scale = clamp((botY - topY - 16) / 82, 0.6, 1.45);
-      overAnchor.y = botY - 37 * overAnchor.scale - 6;
+      const botY = toWorldY(b.offsetTop) - 2;
+      // sit just above the speech bubble, as big as the free space allows. At scale 1 the flier needs about
+      // 88 units: 78 of sprite, plus its dizzy stars above and a gentle bob. Too little room on a short screen:
+      // the tip makes way for the flier (Play again is right there anyway)
+      tip.style.visibility = '';
+      let room = (botY - toWorldY(tip.offsetTop + tip.offsetHeight) - 8) / 88;
+      if (room < 0.62) { tip.style.visibility = 'hidden'; room = (botY - toWorldY(tip.offsetTop) - 8) / 88; }
+      overAnchor.scale = clamp(room, 0.5, 1.45);
+      overAnchor.y = botY - 39 * overAnchor.scale;
     });
     if (save.pendingReveal.length) setTimeout(() => { if (mode === 'over') runReveals(); }, 700);
   }
@@ -2190,7 +2195,7 @@
           '<p id="raceSite" class="race-site" hidden>Rooms made here only work for people invited to this game on claude.ai. To race anyone with just a link, use <a href="' + PUBLIC_SITE + '" target="_blank" rel="noopener">' + SITE + '</a>.</p>' +
           '<label class="race-field"><span>Your name</span><input id="raceNick" maxlength="16" autocomplete="nickname" placeholder="Your name"></label>' +
           '<button class="btn btn-play" id="raceCreate"><span>Start a race room</span></button>' +
-          '<div class="race-join"><input id="raceCode" placeholder="Room code, like camp-48213" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn btn-alt" id="raceJoin">Join</button></div>' +
+          '<div class="race-join"><input id="raceCode" placeholder="' + (R.pub ? 'Code, like 48213' : 'Code, like 4821') + '" aria-label="Room code" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn btn-alt" id="raceJoin">Join</button></div>' +
           '<div id="raceOpenWrap"><h3 class="set-h">Open races</h3><div id="raceOpen" class="race-list"></div></div>' +
           '<p id="raceAbout" class="about"></p>' +
         '</section>' +
@@ -2235,7 +2240,7 @@
         return;
       }
       $('raceCodeShow').textContent = R.code;
-      $('raceHow').textContent = R.pub ? 'Friends join at ' + SITE + ': tap Race and type ' + (/^camp-\d+$/.test(R.code) ? R.code.slice(5) : R.code) + ', or send them the invite link.' : 'Only people signed in to claude.ai and invited to this game can join. Anyone can race at ' + SITE + '.';
+      $('raceHow').textContent = R.pub ? 'Friends open ' + SITE + ', tap Race and type ' + (/^camp-\d+$/.test(R.code) ? R.code.slice(5) : R.code) + '.' : 'Only people signed in to claude.ai and invited to this game can join. Anyone can race at ' + SITE + '.';
       $('raceInvite').hidden = !R.pub;
       const h = hostOf(R.players), host = !!h && h.me;
       const live = h && h.race ? h.race : null, liveRacers = live ? R.players.filter((p) => p.rid === live.id) : [];
@@ -2306,6 +2311,8 @@
     perf: () => ({ fps: fpsVal, dpr: view.dpr, quality: quality.level, particles: parts.length }),
     flap: () => primary(),
     race: () => Race.debug(),
+    // where the flier floats on the game-over screen, in page pixels from the top of the stage (layout checks)
+    overFlier: () => ({ top: (overAnchor.y - 49 * overAnchor.scale - 6 + view.top) * view.k, bottom: (overAnchor.y + 39 * overAnchor.scale + 6 + view.top) * view.k, scale: overAnchor.scale }),
     bench(n = 120) { const t0 = performance.now(); for (let i = 0; i < n; i++) { updateCosmetics(1, STEP_MS); render(1, 1); } return +((performance.now() - t0) / n).toFixed(3); },
   };
 
