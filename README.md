@@ -33,7 +33,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 **Marshmallow shop.** Every golden marshmallow you collect goes into a bank (shown on the title screen and in flight). Shop fliers are bought from the bottom of the Fliers screen with a two-tap confirm, then get the same reveal ceremony. The bank is *collected minus spent*, so marshmallows collected before the shop existed count, and a purchase can't be undone or double-spent by an older cloud copy.
 
 **Gameplay**
-- Fixed 60 Hz simulation, rendered with interpolation, so motion is smooth on 60/90/120 Hz screens; input is applied on the next simulation step.
+- Fixed 60 Hz simulation, rendered with interpolation, so motion is smooth on 60/90/120 Hz screens; input is applied on the next simulation step. Everything that scrolls (pipes, pickups, ground, every background layer, race opponents, the Daily ghost, trails) is drawn the same fraction of a step behind the newest state, so nothing slides against anything else between steps; smoothing (tilt, opponents) runs at the same speed at any frame rate. After a hitch the game catches up at most 3 steps (a tiny slow-down instead of a jump), the confetti layer leaves the screen when empty, and the sky only paints what the ground doesn't cover.
 - Circle-vs-rectangle collision around the face. **Only your face counts; the hair is decorative.**
 - Soft ceiling (no more dying for touching the top), terminal velocity, squash-and-stretch, nose-dive tilt.
 - Difficulty ramps by pipe number (speed 2.55 to 3.55, gap 184 to 144 over ~170 pipes), so the course never depends on how you play.
@@ -83,7 +83,7 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 ```sh
 node test.js              # 34 engine, progression and build-stamp tests (no dependencies)
 npm install               # once: Playwright (pinned to 1.63.0) plus a local MQTT broker for race tests
-node tests/e2e.js         # 74 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
+node tests/e2e.js         # 75 browser checks against index.html (races: tests/mock-room.js and a local broker, tests/mqtt-broker.js)
 node build.js             # -> dist/index.html, dist/artifact.html, and stamps index.html + version.json (run before committing)
 node tests/e2e.js dist    # same browser checks against the single-file build
 ```

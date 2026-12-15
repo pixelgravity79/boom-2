@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="ff-build" content="40e70955e8">
+<meta name="ff-build" content="cb44235fa1">
 <meta name="theme-color" content="#1d1442">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -542,7 +542,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
 
     <div id="toasts" class="toasts" aria-live="polite"></div>
     <div class="rotate" aria-live="polite"><div class="rotate-card"><span class="phone"></span><b>Turn your phone upright</b><small>Flappy Fellas flies in portrait.</small></div></div>
-    <canvas id="fx" aria-hidden="true"></canvas>
+    <canvas id="fx" aria-hidden="true" hidden></canvas>
     <div id="fps" class="fps" hidden></div>
     <label class="haptic-hack" aria-hidden="true"><input type="checkbox" switch id="hapticSwitch" tabindex="-1"></label>
   </div>
@@ -1702,7 +1702,8 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   }
   function fxRain(n) { for (let i = 0; i < n; i++) fxParts.push({ x: rand(0, view.W), y: rand(-view.H * 0.5, -10), vx: rand(-1, 1), vy: rand(2, 5), rot: rand(0, TAU), vr: rand(-0.2, 0.2), w: rand(6, 11), h: rand(3, 6), c: CONF[i % CONF.length], life: rand(140, 220), wob: rand(0, TAU) }); }
   function drawFx(f) {
-    if (!fxParts.length) { if (fxDirty) { fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, fxc.width, fxc.height); fxDirty = false; } return; }
+    if (!fxParts.length) { if (fxDirty) { fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, fxc.width, fxc.height); fxDirty = false; fxc.hidden = true; } return; }
+    if (fxc.hidden) fxc.hidden = false;
     fx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     fx.clearRect(0, 0, view.W, view.H);
     for (let i = fxParts.length - 1; i >= 0; i--) {
@@ -1742,6 +1743,10 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   let runMode = 'classic', runDate = '', ghost = null, ghostTicks = [], ghostK = 0, ghostDeadAt = -1;
   let char = P.CHAR_BY_ID[save.selected] || P.CHARACTERS[0];
   let acc = 0, last = 0, timeScale = 1, autopilot = false, pending = false;
+  // The world steps 60 times a second; frames land in between (90/120 Hz screens, uneven timing). Everything that
+  // scrolls is drawn the same fraction of a step behind the newest state, so pipes, ground and background glide together.
+  let viewShift = 0, bgView = 0, frameF = 1;
+  const ease = (k) => 1 - Math.pow(1 - k, frameF); // a per-60Hz-frame smoothing factor, the same at any frame rate
   let bgDist = 0, baseTod = clockTod(), tod = baseTod, todS = todState(tod);
   let runInfo = null, lastRun = null, shieldSaves = 0, beatGhost = false, bestToastDone = false, prevScore = 0, lastMilestone = 0;
   let overAt = 0, stateAt = 0, idleSince = now(), pokeCount = 0, hitStop = 0;
@@ -2141,7 +2146,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     if (todS.stars > 0.6 && quality.level > 0 && fireflies.length < 12 && Math.random() < 0.05 * f) {
       fireflies.push(part('firefly', rand(0, C.width), rand(440, 580), { vx: rand(-0.3, 0.3), vy: rand(-0.2, 0.2), life: rand(200, 400), size: 1, rot: rand(0, TAU), scroll: 0.3 }));
     }
-    fireflies = fireflies.filter((p) => p && p.life > 0 && p.type === 'firefly');
+    { let n = 0; for (const p of fireflies) if (p && p.life > 0 && p.type === 'firefly') fireflies[n++] = p; fireflies.length = n; }
     // background events
     bgTimer -= f;
     if (bgTimer <= 0 && quality.level > 0) {
@@ -2204,20 +2209,20 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     // shake/flash decay
     fxState.shake *= Math.pow(0.86, f); if (fxState.shake < 0.2) fxState.shake = 0;
     fxState.flash *= Math.pow(0.88, f); if (fxState.flash < 0.01) fxState.flash = 0;
-    updateParts(f, mode === 'play' ? s.speed : mode === 'ready' ? C.speed0 * 0.8 : mode === 'title' ? 0.6 : 0);
+    updateParts(f, mode === 'play' || mode === 'watch' ? s.speed : mode === 'ready' ? C.speed0 * 0.8 : mode === 'title' ? 0.6 : 0);
   }
 
   const skyCache = { key: '' };
   function drawSky() {
     const st = todS, a = st.a, b = st.b, t = st.t;
-    const top = -view.top, horizon = 470, key = Math.floor(tod * 400) + ':' + view.top;
+    const top = -view.top, horizon = 470, key = Math.floor(tod * 150) * 4096 + view.top;
     if (skyCache.key !== key) {
       const gr = ctx.createLinearGradient(0, top, 0, horizon);
       gr.addColorStop(0, mixc(a._skyT, b._skyT, t)); gr.addColorStop(1, mixc(a._skyB, b._skyB, t));
       const lg = ctx.createLinearGradient(0, 452, 0, 520); lg.addColorStop(0, mixc(a._lake, b._lake, t)); lg.addColorStop(1, mixc(a._lake2, b._lake2, t));
       skyCache.key = key; skyCache.sky = gr; skyCache.lake = lg; skyCache.tint = mixc(a._tint, b._tint, t, st.tintA); skyCache.tint2 = mixc(a._tint, b._tint, t, st.tintA * 0.45);
     }
-    ctx.fillStyle = skyCache.sky; ctx.fillRect(0, top, C.width, view.bottom - top);
+    ctx.fillStyle = skyCache.sky; ctx.fillRect(0, top, C.width, C.floor + 2 - top);
     if (st.stars > 0.02) {
       ctx.globalAlpha = st.stars; ctx.drawImage(L.stars, 0, top, C.width, view.Hv * 0.7);
       ctx.globalAlpha = 1;
@@ -2227,7 +2232,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     if (st.stars > 0.3) { ctx.globalAlpha = clamp((st.stars - 0.3) / 0.5, 0, 1); ctx.drawImage(L.moon, 70 - 80, 70 - 80, 160, 160); ctx.globalAlpha = 1; }
   }
   function drawStrip(img, worldW, worldH, y, par) {
-    const off = -((bgDist * par) % worldW);
+    const off = -((bgView * par) % worldW);
     for (let x = off; x < C.width; x += worldW) ctx.drawImage(img, x, y, worldW, worldH);
   }
   function drawBackground() {
@@ -2239,7 +2244,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
       const cl = L.clouds;
       for (let i = 0; i < 5; i++) {
         const c = cl[i % 3], span = C.width + c.w + 60;
-        const x = ((((i * 173 - bgDist * (0.08 + i * 0.02)) % span) + span) % span) - c.w;
+        const x = ((((i * 173 - bgView * (0.08 + i * 0.02)) % span) + span) % span) - c.w;
         ctx.drawImage(c.c, x, 30 + ((i * 67) % 170), c.w, c.h);
       }
       ctx.globalAlpha = 1;
@@ -2250,7 +2255,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     ctx.fillStyle = skyCache.lake; ctx.fillRect(0, 452, C.width, 80);
     ctx.fillStyle = night > 0.5 ? '#c9d4ff' : '#ffffff';
     for (let i = 0; i < 9; i++) {
-      const x = ((((i * 61 - bgDist * 0.2) % 470) + 470) % 470) - 30, w = 14 + (i % 3) * 8;
+      const x = ((((i * 61 - bgView * 0.2) % 470) + 470) % 470) - 30, w = 14 + (i % 3) * 8;
       ctx.globalAlpha = 0.35 + 0.3 * Math.sin(now() / 400 + i);
       ctx.fillRect(x, 460 + (i % 4) * 9, w, 2);
     }
@@ -2399,7 +2404,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     if (mode === 'play' || mode === 'paused' || mode === 'countdown') {
       y = lerp(s.py, s.y, mode === 'play' ? al : 1); P1.dispY = y;
       const target = clamp(s.vy * 0.075, -0.42, 0.95);
-      P1.rot = lerp(P1.rot, target, s.vy < 0 ? 0.35 : 0.12); rot = P1.rot;
+      P1.rot = lerp(P1.rot, target, ease(s.vy < 0 ? 0.35 : 0.12)); rot = P1.rot;
       if (s.vy > 7) { P1.sy = Math.max(P1.sy, 1.05); }
     } else if (mode === 'dying' || mode === 'over') {
       x = C.x; y = death.y; rot = death.rot;
@@ -2419,7 +2424,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
       ctx.lineCap = 'round';
       cols.forEach((c, i) => {
         ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.globalAlpha = 0.85; ctx.beginPath();
-        trail.forEach((pt, j) => { const yy = pt.y - 10 + i * 4 + Math.sin((j + s.tick) * 0.5) * 1.5; j ? ctx.lineTo(pt.x, yy) : ctx.moveTo(pt.x, yy); });
+        trail.forEach((pt, j) => { const yy = pt.y - 10 + i * 4 + Math.sin((j + s.tick) * 0.5) * 1.5, xx = pt.x + viewShift; j ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
         ctx.stroke();
       });
       ctx.globalAlpha = 1;
@@ -2448,19 +2453,24 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     ctx.fillRect(x - 6, y - 14, 12, 5);
     ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, bx + w / 2, y - h / 2 - 10);
   }
-  function drawGhost() {
+  function drawGhost(al) {
     if (!ghost || !(mode === 'play' || mode === 'paused' || mode === 'countdown' || mode === 'dying')) return;
     const gc = ghost.char || char;
     if (ghost.dead) {
       if (ghostDeadAt > 0 && now() - ghostDeadAt < 600) { ctx.globalAlpha = 1 - (now() - ghostDeadAt) / 600; drawFlier(gc, C.x, ghost.y, 0.6, 1, 1, ctx.globalAlpha * 0.5, { still: true }); ctx.globalAlpha = 1; }
       return;
     }
-    drawFlier(gc, C.x, ghost.y, clamp(ghost.vy * 0.075, -0.42, 0.95), 1, 1, 0.32, {});
-    ctx.font = '13px "Lilita One",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffffb0'; ctx.fillText('ghost', C.x, ghost.y - 44);
+    const gy = mode === 'play' ? lerp(ghost.py, ghost.y, al) : ghost.y;
+    drawFlier(gc, C.x, gy, clamp(ghost.vy * 0.075, -0.42, 0.95), 1, 1, 0.32, {});
+    ctx.font = '13px "Lilita One",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffffb0'; ctx.fillText('ghost', C.x, gy - 44);
   }
 
+  const lastFrame = { bg: 0, pipe: null, id: -1, al: 1 };
   function render(al, f) {
     const k = view.k * view.dpr;
+    viewShift = (mode === 'play' || mode === 'watch') ? (1 - al) * s.speed : 0;
+    bgView = bgDist - viewShift;
+    { const p0 = s.pipes[0]; lastFrame.bg = bgView; lastFrame.pipe = p0 ? lerp(p0.px, p0.x, (mode === 'play' || mode === 'watch') ? al : 1) : null; lastFrame.id = p0 ? p0.id : -1; lastFrame.al = al; }
     let sx = 0, sy = 0;
     if (fxState.shake > 0) { sx = rand(-1, 1) * fxState.shake; sy = rand(-1, 1) * fxState.shake; }
     ctx.setTransform(k, 0, 0, k, sx * k, (view.top + sy) * k);
@@ -2469,14 +2479,14 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     if (mode !== 'title') for (const p of s.pipes) drawPipe(p, moving ? al : 1);
     // ground (scrolls with the pipes)
     {
-      const gw = L.groundW, off = -((bgDist) % gw), depth = view.bottom - C.floor + 6;
+      const gw = L.groundW, off = -((bgView) % gw), depth = view.bottom - C.floor + 6;
       for (let x = off - (off > 0 ? gw : 0); x < C.width; x += gw) ctx.drawImage(L.ground, x, C.floor, gw, depth);
     }
     if (todS.tintA > 0.01) {
       ctx.fillStyle = skyCache.tint2; ctx.fillRect(0, C.floor, C.width, view.bottom - C.floor + 4);
     }
     if (mode !== 'title') drawItems(moving ? al : 1);
-    drawGhost();
+    drawGhost(al);
     Race.draw();
     if (spritesReady) drawPlayer(al);
     drawParts();
@@ -2495,10 +2505,11 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     let dt = t - last; last = t;
     if (dt > 250) dt = STEP_MS;   // tab was asleep: don't fast-forward
     const f = Math.min(4, dt / STEP_MS);
+    frameF = f;
     if (mode === 'play') {
       acc += dt * timeScale;
       let n = 0;
-      const maxSteps = timeScale > 1 ? Math.ceil(timeScale) + 2 : 5;
+      const maxSteps = timeScale > 1 ? Math.ceil(timeScale) + 2 : 3; // never jump more than 3 steps after a hitch
       while (acc >= STEP_MS && n < maxSteps) { simStep(); acc -= STEP_MS; n++; if (mode !== 'play') break; }
       if (n >= maxSteps) acc = 0;
       if (mode === 'play') {
@@ -2519,7 +2530,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     if (t - lastFpsAt > 500) {
       fpsVal = Math.round((fpsN * 1000) / fpsAcc); fpsAcc = 0; fpsN = 0; lastFpsAt = t;
       if (fpsShow) { fpsEl.hidden = false; fpsEl.textContent = fpsVal + ' fps · ' + view.dpr.toFixed(2) + 'x · q' + quality.level; }
-      if (mode === 'play' && document.visibilityState === 'visible') {
+      if ((mode === 'play' || mode === 'watch') && document.visibilityState === 'visible') {
         if (fpsVal < 50) quality.slowFrames++; else quality.slowFrames = Math.max(0, quality.slowFrames - 1);
         if (quality.slowFrames >= 4) {
           quality.slowFrames = 0;
@@ -3299,9 +3310,9 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
         let sm = R.smooth.get(p.peer);
         if (!sm) { sm = { y: p.y, d: p.d }; R.smooth.set(p.peer, sm); }
         const ahead = p.st === 'fly' ? Math.min(30, (Date.now() - p.at) / STEP_MS) * s.speed : 0;
-        sm.y = lerp(sm.y, p.y, 0.3); sm.d = lerp(sm.d, p.d + ahead, 0.3);
+        sm.y = lerp(sm.y, p.y, ease(0.3)); sm.d = lerp(sm.d, p.d + ahead, ease(0.3));
         if (p.st === 'out' && Date.now() - p.at > 1200) continue;
-        let x = C.x + (sm.d - s.dist);
+        let x = C.x + (sm.d - (s.dist - viewShift));
         const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
         x = clamp(x, 18, C.width - 18);
         const ch = P.CHAR_BY_ID[p.ch];
@@ -3455,7 +3466,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
       if (cur.st === 'fly') {
         if (cur.vy < -2.5 && w.vy >= -1) P1.wingV = -1;
         w.vy = cur.vy;
-        w.rot = lerp(w.rot, clamp(cur.vy * 0.075, -0.42, 0.95), cur.vy < 0 ? 0.35 : 0.12);
+        w.rot = lerp(w.rot, clamp(cur.vy * 0.075, -0.42, 0.95), ease(cur.vy < 0 ? 0.35 : 0.12));
       }
       P1.dispX = C.x; P1.dispY = cur.st === 'out' ? w.outY : cur.y; // chompers keep an eye on them
       w.cur = cur;
@@ -3630,6 +3641,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     timeScale(n = 1) { timeScale = clamp(+n || 1, 0.1, 16); return timeScale; },
     save: () => JSON.parse(JSON.stringify(save)),
     perf: () => ({ fps: fpsVal, dpr: view.dpr, quality: quality.level, particles: parts.length }),
+    lastFrame: () => Object.assign({}, lastFrame),
     flap: () => primary(),
     race: () => Race.debug(),
     // where the flier floats on the game-over screen, in page pixels from the top of the stage (layout checks)

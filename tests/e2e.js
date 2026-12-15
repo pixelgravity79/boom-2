@@ -678,6 +678,29 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
     await ctx.close();
   }
 
+  console.log('\nSmoothness');
+  {
+    const { ctx, page, errors } = await openGame(browser, url, devices['Pixel 7']);
+    await check('pipes, ground and background move together at any frame rate (no stutter between steps)', async () => {
+      await page.click('#playBtn', { force: true }); await tapStage(page);
+      await page.evaluate(() => FlappyLab.autopilot(true));
+      await page.waitForFunction(() => FlappyLab.live().score >= 2, null, { timeout: 30000 });
+      // timeScale < 1 puts frames between the 60 Hz steps, like a 120 Hz screen (0.5) or uneven timing (0.73)
+      for (const ts of [0.5, 0.73, 1]) {
+        const rows = await page.evaluate((k) => new Promise((res) => {
+          FlappyLab.timeScale(k); const out = []; let n = 0;
+          const f = () => { out.push(FlappyLab.lastFrame()); if (++n < 90) requestAnimationFrame(f); else { FlappyLab.timeScale(1); res(out); } };
+          requestAnimationFrame(() => requestAnimationFrame(f));
+        }), ts);
+        let worst = 0, moved = 0;
+        for (let i = 1; i < rows.length; i++) if (rows[i].id === rows[i - 1].id && rows[i].pipe !== null) { worst = Math.max(worst, Math.abs(rows[i].pipe + rows[i].bg - rows[i - 1].pipe - rows[i - 1].bg)); moved++; }
+        ok(moved > 40 && worst < 0.01, 'timeScale ' + ts + ': ground and pipes drift apart by ' + worst.toFixed(3) + ' per frame');
+      }
+      ok(errors.length === 0, errors.join(' | '));
+    });
+    await ctx.close();
+  }
+
   console.log('\nSmallest phone (320x568)');
   {
     const seed = () => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', 1);
