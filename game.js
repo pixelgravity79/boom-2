@@ -690,10 +690,11 @@
   }
 
   // ---------------------------------------------------------------- screens
-  const screens = { title: $('title'), ready: $('ready'), over: $('over'), pause: $('pause'), hud: $('hud'), countdown: $('countdown') };
+  const screens = { title: $('title'), ready: $('ready'), over: $('over'), pause: $('pause'), hud: $('hud'), countdown: $('countdown'), watch: $('watch') };
   function show(name) {
-    for (const k of ['title', 'ready', 'over', 'pause']) screens[k].hidden = k !== name;
-    screens.hud.hidden = !(name === 'play' || name === 'ready' || name === 'pause' || name === 'countdown' || name === 'dying');
+    for (const k of ['title', 'ready', 'over', 'pause', 'watch']) screens[k].hidden = k !== name;
+    screens.hud.hidden = !(name === 'play' || name === 'ready' || name === 'pause' || name === 'countdown' || name === 'dying' || name === 'watch');
+    screens.hud.classList.toggle('watching', name === 'watch'); // spectating: no unlock pill, bank or shield of your own
     if (name === 'ready') { screens.hud.hidden = false; }
     // the corner button pauses in flight, goes back to the menu before takeoff, and hides during countdowns
     const pb = $('pauseBtn');
@@ -710,6 +711,7 @@
     else if (m === 'over') { show('over'); }
     else if (m === 'paused') { show('pause'); }
     else if (m === 'countdown') { show('countdown'); }
+    else if (m === 'watch') { show('watch'); }
   }
 
   const QMARK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><text x="20" y="31" font-size="30" text-anchor="middle" font-family="Arial Black,sans-serif" font-weight="900" fill="#ffffff">?</text></svg>');
@@ -953,13 +955,19 @@
       : cheapest ? (bank >= cheapest.cost ? '<b>Enough marshmallows for ' + cheapest.name + '!</b>' : cheapest.name + ' costs ' + cheapest.cost + ' marshmallows')
       : daily ? 'Daily Flight resets at midnight. Same course for everyone.' : 'Every flier unlocked. <b>Legend.</b>';
     announceShop(info);
-    $('againBtn').querySelector('span').textContent = run.mode === 'race' ? 'Race room' : 'Play again';
-    if (run.mode === 'race') { $('overNext').innerHTML = Race.overLine(); setTimeout(() => { if (mode === 'over' && runMode === 'race' && $('sheet').hidden && $('reveal').hidden) openSheet('race'); }, 1600); }
+    $('againBtn').querySelector('span').textContent = run.mode === 'race' ? (Race.othersFlying() ? 'Watch the race' : 'Race room') : 'Play again';
+    if (run.mode === 'race') {
+      $('overNext').innerHTML = Race.overLine();
+      // crashed out while others fly on: a look at your score, then the camera moves to the leader (results if nobody's left)
+      const idle = () => mode === 'over' && runMode === 'race' && $('sheet').hidden && $('reveal').hidden && $('share').hidden;
+      setTimeout(() => { if (idle() && !Race.othersFlying()) openSheet('race'); }, 1600);
+      setTimeout(() => { if (idle() && Race.othersFlying()) Race.watch(); }, 2600);
+    }
     // quip, with a pep talk if the last few runs were rough
     let q = P.quip(run, save, info);
     if (recentScores.length >= 5 && recentScores.slice(-5).every((v) => v < 3)) q = ['Deep breaths. Pipes can smell fear.', 'Tiny taps. Trust the flap.', 'Try tapping a little later. Gravity is your friend.'][Math.floor(Math.random() * 3)];
     $('quip').textContent = q;
-    $('overTip').textContent = run.mode === 'race' ? 'Tap up here to open the race room' : 'Tap anywhere up here to fly again';
+    $('overTip').textContent = run.mode === 'race' ? (Race.othersFlying() ? 'Tap up here to watch the race' : 'Tap up here to open the race room') : 'Tap anywhere up here to fly again';
     if (info.achievements.length) setTimeout(() => Sound.badge(), 500);
     info.perks.forEach((p) => toast('Perk unlocked', p.title + ' (Settings)', '✨'));
     // the flier springs back up, dizzy, and "says" the quip from the space above the bubble
@@ -1036,7 +1044,7 @@
     const p = P1;
     p.sx = lerp(p.sx, 1, 1 - Math.pow(0.78, f)); p.sy = lerp(p.sy, 1, 1 - Math.pow(0.78, f));
     p.wingV = lerp(p.wingV, 0, 1 - Math.pow(0.82, f));
-    p.wing += f * (mode === 'play' ? 0.55 : 0.28);
+    p.wing += f * (mode === 'play' || mode === 'watch' ? 0.55 : 0.28);
     if (mode !== 'over') p.scale = lerp(p.scale, mode === 'title' ? 1.7 : 1, 1 - Math.pow(0.86, f));
     if (mode === 'title') {
       const idle = t - idleSince;
@@ -1269,6 +1277,7 @@
   }
 
   function drawPlayer(al) {
+    if (mode === 'watch') return; // spectating: Race.draw shows the fliers
     const t = now();
     let x = P1.dispX, y = P1.dispY, rot = P1.rot;
     if (mode === 'play' || mode === 'paused' || mode === 'countdown') {
@@ -1340,7 +1349,8 @@
     if (fxState.shake > 0) { sx = rand(-1, 1) * fxState.shake; sy = rand(-1, 1) * fxState.shake; }
     ctx.setTransform(k, 0, 0, k, sx * k, (view.top + sy) * k);
     drawBackground();
-    if (mode !== 'title') for (const p of s.pipes) drawPipe(p, mode === 'play' ? al : 1);
+    const moving = mode === 'play' || mode === 'watch';
+    if (mode !== 'title') for (const p of s.pipes) drawPipe(p, moving ? al : 1);
     // ground (scrolls with the pipes)
     {
       const gw = L.groundW, off = -((bgDist) % gw), depth = view.bottom - C.floor + 6;
@@ -1349,7 +1359,7 @@
     if (todS.tintA > 0.01) {
       ctx.fillStyle = skyCache.tint2; ctx.fillRect(0, C.floor, C.width, view.bottom - C.floor + 4);
     }
-    if (mode !== 'title') drawItems(mode === 'play' ? al : 1);
+    if (mode !== 'title') drawItems(moving ? al : 1);
     drawGhost();
     Race.draw();
     if (spritesReady) drawPlayer(al);
@@ -1380,9 +1390,11 @@
         if (s.tick % 30 === 0) Music.set({ bpm: 104 + 18 * E.difficulty(s.crossed).t, night: todState(tod).stars > 0.6 });
       }
     } else if (mode === 'title' || mode === 'ready') tod = baseTod;
+    let wal = 1;
+    if (mode === 'watch') { wal = Race.watchFrame(); if (mode === 'watch') { tod = (baseTod + s.dist / (C.spacing * 15)) % 4; if (s.tick % 30 === 0) Music.set({ bpm: 104 + 18 * E.difficulty(s.crossed).t, night: todState(tod).stars > 0.6 }); } }
     todS = todState(tod);
     updateCosmetics(f, dt);
-    const al = mode === 'play' ? clamp(acc / STEP_MS, 0, 1) : 1;
+    const al = mode === 'play' ? clamp(acc / STEP_MS, 0, 1) : mode === 'watch' ? wal : 1;
     render(al, f);
     Race.board();
     drawFx(f);
@@ -1407,7 +1419,7 @@
     idleSince = now();
     if (mode === 'ready') { startPlay(true); return; }
     if (mode === 'play') { pending = true; return; }
-    if (mode === 'over') { if (runMode === 'race') { if (now() - overAt > 380) openSheet('race'); return; } restart(); return; }
+    if (mode === 'over') { if (runMode === 'race') { if (now() - overAt > 380) Race.watchOrRoom(); return; } restart(); return; }
   }
   const UI_SEL = 'button,.panel,.sheet-card,.reveal,.toast,label,input,a,.teaser';
   stage.addEventListener('pointerdown', (e) => {
@@ -1430,6 +1442,11 @@
     if (!$('reveal').hidden) { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); Reveal.skipOrUse(); } if (e.code === 'Escape') Reveal.later(); return; }
     if (!$('sheet').hidden) { if (e.code === 'Escape') closeSheet(); return; }
     if (!$('share').hidden) { if (e.code === 'Escape') $('share').hidden = true; return; }
+    if (mode === 'watch') { // spectating: arrows pick a flier, Esc goes back to the race room
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); Race.watchSwitch(e.code === 'ArrowLeft' ? -1 : 1); }
+      else if (e.code === 'Escape') Race.stopWatch(true);
+      return;
+    }
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (mode === 'title') { $('playBtn').click(); return; }
@@ -1497,7 +1514,10 @@
   $('teaser').addEventListener('click', () => { Sound.click(); openSheet('chars'); });
   $('badgesBtn').addEventListener('click', () => { Sound.click(); openSheet('badges'); });
   $('settingsBtn').addEventListener('click', () => { Sound.click(); openSheet('settings'); });
-  $('againBtn').addEventListener('click', () => { Sound.click(); if (runMode === 'race') { openSheet('race'); return; } overAt = 0; restart(); });
+  $('againBtn').addEventListener('click', () => { Sound.click(); if (runMode === 'race') { Race.watchOrRoom(); return; } overAt = 0; restart(); });
+  $('watchPrev').addEventListener('click', () => { Sound.click(); Race.watchSwitch(-1); });
+  $('watchNext').addEventListener('click', () => { Sound.click(); Race.watchSwitch(1); });
+  $('watchExit').addEventListener('click', () => { Sound.click(); Race.stopWatch(true); });
   $('overHome').addEventListener('click', () => { Sound.click(); goTitle(); });
   $('overChars').addEventListener('click', () => { Sound.click(); openSheet('chars'); });
   $('shareBtn').addEventListener('click', () => { Sound.click(); openShare(); });
@@ -1527,7 +1547,7 @@
     const t = toastQ.shift(); if (!t) { toastBusy = false; return; }
     toastBusy = true;
     $('toasts').classList.toggle('bottom', mode === 'play' || mode === 'dying' || mode === 'countdown');
-    $('toasts').classList.toggle('mid', mode === 'ready');
+    $('toasts').classList.toggle('mid', mode === 'ready' || mode === 'watch');
     const el = document.createElement('div'); el.className = 'toast' + (t.cls ? ' ' + t.cls : '');
     const i = document.createElement('i'); i.textContent = t.icon || '⭐';
     const sp = document.createElement('span'); const sm = document.createElement('small'); sm.textContent = t.small; const b = document.createElement('b'); b.textContent = t.big;
@@ -1988,7 +2008,7 @@
   // Everything travels in presence (no event topics), so every viewer the platform admits can race.
   // Presence in a race room: { ff:1, nick, ch, j (join time), st: wait|fly|out, rid, d (distance), y, sc, race? (host only: {id, seed}) }
   const Race = (() => {
-    const R = { avail: null, why: '', room: null, rm: null, code: '', nick: '', j: 0, joinT: 0, players: [], open: [], lastRace: null, rid: null, seed: 0, smooth: new Map(), lastBoard: 0, myOut: false, pending: null, invite: '' };
+    const R = { avail: null, why: '', room: null, rm: null, code: '', nick: '', j: 0, joinT: 0, players: [], open: [], lastRace: null, rid: null, seed: 0, smooth: new Map(), lastBoard: 0, myOut: false, pending: null, invite: '', trail: new Map(), watch: null, watchRid: null };
     const NICK_KEY = 'flappy-fellas-nick';
     const RACE_V = 2; // race protocol version, sent in presence so a newer game can spot an older one in the room
     const SITE = PUBLIC_SITE.replace(/^https:\/\//, '').replace(/\/$/, '');
@@ -2004,11 +2024,13 @@
         j: fin(pr.j, 0, 1e15, 0), st: ['wait', 'fly', 'out'].includes(pr.st) ? pr.st : 'wait', rid: typeof pr.rid === 'string' ? pr.rid.slice(0, 24) : null,
         d: fin(pr.d, 0, 1e9, 0), y: fin(pr.y, -200, 900, 300), sc: fin(pr.sc, 0, 1e6, 0) | 0, race, at: p.updatedAt || Date.now(),
         v: fin(pr.v, 1, 999, 1) | 0, // games from before versions were sent count as 1
+        sh: pr.sh === 1, // wearing a bubble shield
       };
     }
     const hostOf = (ps) => ps.slice().sort((a, b) => a.j - b.j || (a.peer < b.peer ? -1 : 1))[0] || null;
     const amHost = () => { const h = hostOf(R.players); return !!h && h.me; };
-    const racers = () => (R.rid ? R.players.filter((p) => p.rid === R.rid) : []);
+    const shownRid = () => R.rid || R.watchRid; // the race you're in, or the one you're watching
+    const racers = () => { const id = shownRid(); return id ? R.players.filter((p) => p.rid === id) : []; };
     function standings() {
       return racers().sort((a, b) => b.sc - a.sc || b.d - a.d);
     }
@@ -2088,24 +2110,37 @@
       if (code === R.invite) { R.invite = ''; if (/^#race=/i.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ } } }
       if (!R.nick) R.nick = 'Player ' + (1 + Math.floor(Math.random() * 99));
       R.rm.presence({ ff: 1, v: RACE_V, nick: R.nick, ch: char0().id, j: R.j, st: 'wait', rid: null, d: 0, y: 300, sc: 0, race: null }).catch(() => {});
-      R.rm.onPeers(onRoom, () => { R.rm = null; R.players = []; note('Lost the race room.'); render(); });
+      R.rm.onPeers(onRoom, () => { R.rm = null; R.players = []; if (R.watch) { R.watch = null; if (mode === 'watch') { goTitle(); openSheet('race'); } } note('Lost the race room.'); render(); });
       Sound.swoosh(); render();
     }
     async function leave() {
-      const rm = R.rm; R.rm = null; R.code = ''; R.players = []; R.rid = null; R.lastRace = null;
+      const rm = R.rm; R.rm = null; R.code = ''; R.players = []; R.rid = null; R.lastRace = null; R.watchRid = null; R.trail.clear();
+      if (R.watch) { R.watch = null; if (mode === 'watch') goTitle(); }
       if (R.room) R.room.presence({ ffh: null, open: null }).catch(() => {});
       if (rm) { try { await rm.leave(); } catch (e) { /* gone */ } }
       hud.race.hidden = true; render();
     }
     function onRoom(ch) {
       R.players = ch.peers.map(view).filter(Boolean);
+      const t = now();
+      for (const p of R.players) {
+        if (p.me) continue;
+        let tr = R.trail.get(p.peer);
+        if (!tr) R.trail.set(p.peer, (tr = []));
+        const last = tr[tr.length - 1];
+        if (last && last.d === p.d && last.y === p.y && last.st === p.st && last.rid === p.rid && last.sc === p.sc && last.sh === p.sh) continue;
+        if (last && last.rid !== p.rid) tr.length = 0;
+        tr.push({ t, d: p.d, y: p.y, sc: p.sc, st: p.st, rid: p.rid, sh: p.sh });
+        if (tr.length > 48) tr.splice(0, tr.length - 48);
+      }
+      for (const k of [...R.trail.keys()]) if (!R.players.some((p) => p.peer === k)) R.trail.delete(k);
       if (R.players.length > 1) R.joining = false;
       const h = hostOf(R.players);
       // a race the host started before we arrived is joinable but doesn't yank us in
       if (h && h.race && h.race.id !== R.lastRace) {
         const settled = now() - R.joinT > 1500;
         R.lastRace = h.race.id;
-        if (settled && $('reveal').hidden && (mode === 'title' || mode === 'over' || mode === 'ready')) begin(h.race);
+        if (settled && $('reveal').hidden && (mode === 'title' || mode === 'over' || mode === 'ready' || mode === 'watch')) begin(h.race);
       }
       if (R.room && !R.pub) { // the public relay never advertises rooms: you need the code
         const hosting = h && h.me, open = hosting && !(h.race && R.players.some((p) => p.rid === h.race.id && p.st === 'fly'));
@@ -2120,7 +2155,7 @@
       // our own echo arrives through onPeers like everyone else's
     }
     function begin(race) {
-      R.rid = race.id; R.seed = race.seed; R.myOut = false; R.smooth.clear();
+      R.rid = race.id; R.seed = race.seed; R.myOut = false; R.smooth.clear(); R.watch = null; R.watchRid = null;
       closeSheet(); $('share').hidden = true;
       newRun(false, race);
       P1.dispY = 300; P1.dispX = C.x; P1.rot = 0;
@@ -2131,7 +2166,7 @@
     }
     function tick() {
       if (!R.rm || runMode !== 'race' || s.tick % 4) return;
-      R.rm.presence({ st: 'fly', d: Math.round(s.dist), y: Math.round(s.y * 10) / 10, sc: s.score }).catch(() => {});
+      R.rm.presence({ st: 'fly', d: Math.round(s.dist), y: Math.round(s.y * 10) / 10, sc: s.score, sh: s.shield ? 1 : 0 }).catch(() => {});
     }
     function out() {
       if (!R.rm || runMode !== 'race' || R.myOut) return;
@@ -2140,6 +2175,7 @@
     }
     // opponents fly beside you, placed by how far along the course they are
     function draw() {
+      if (mode === 'watch') { drawWatch(); return; }
       if (runMode !== 'race' || !R.rid || !(mode === 'play' || mode === 'paused' || mode === 'countdown' || mode === 'dying' || mode === 'over')) return;
       const t = now();
       for (const p of racers()) {
@@ -2167,12 +2203,17 @@
     }
     // small live scoreboard in the HUD
     function board() {
-      if (runMode !== 'race' || !R.rid) { if (!hud.race.hidden) hud.race.hidden = true; return; }
+      if (runMode !== 'race' || !shownRid()) { if (!hud.race.hidden) hud.race.hidden = true; return; }
       const t = now(); if (t - R.lastBoard < 250) return; R.lastBoard = t;
-      const rows = standings().slice(0, 4);
+      const rows = standings().slice(0, 4), flying = mode === 'play' || mode === 'paused' || mode === 'countdown';
       hud.race.hidden = rows.length < 2;
-      if (mode === 'over') $('overNext').innerHTML = overLine();
-      hud.race.innerHTML = rows.map((p, i) => '<div class="rb' + (p.me ? ' me' : '') + (p.st === 'out' ? ' out' : '') + '"><b>' + (i + 1) + '</b><span>' + esc(p.me ? 'You' : p.nick) + '</span><i>' + (p.me && runMode === 'race' ? s.score : p.sc) + '</i></div>').join('');
+      if (mode === 'over') {
+        $('overNext').innerHTML = overLine();
+        const watchable = othersFlying();
+        $('againBtn').querySelector('span').textContent = watchable ? 'Watch the race' : 'Race room';
+        $('overTip').textContent = watchable ? 'Tap up here to watch the race' : 'Tap up here to open the race room';
+      }
+      hud.race.innerHTML = rows.map((p, i) => '<div class="rb' + (p.me ? ' me' : '') + (p.st === 'out' ? ' out' : '') + '"><b>' + (i + 1) + '</b><span>' + esc(p.me ? 'You' : p.nick) + '</span><i>' + (p.me && flying ? s.score : p.sc) + '</i></div>').join('');
     }
     function overLine() {
       const rs = standings(), place = rs.findIndex((p) => p.me) + 1, flying = rs.filter((p) => p.st === 'fly' && !p.me);
@@ -2180,6 +2221,166 @@
       return flying.length ? 'Race: ' + flying.length + ' still flying… you’re ' + ord(place || rs.length) + ' so far' : 'Race results coming in…';
     }
     const ord = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+
+
+    // ----- spectating: watch a race you crashed out of, or one that started before you arrived.
+    // Everyone flies the same course (shared seed), so a watcher runs its own copy of it and keeps it level with the
+    // flier being watched. Positions arrive about 15 times a second; showing them a moment late lets the view glide
+    // between updates instead of guessing ahead, so fliers thread the pipes exactly where they really did.
+    const WATCH_DELAY = 180;
+    function sampleAt(peer, T) {
+      const tr = R.trail.get(peer);
+      if (!tr || !tr.length) return null;
+      if (T <= tr[0].t) return Object.assign({}, tr[0], { vy: 0, at: tr[0].t });
+      for (let i = tr.length - 1; i >= 0; i--) {
+        const a = tr[i];
+        if (a.t > T) continue;
+        const b = tr[i + 1];
+        if (!b) { // no newer news yet: carry on along the course at the usual pace, holding the height
+          const ahead = a.st === 'fly' ? Math.min(20, (T - a.t) / STEP_MS) * (R.watch ? R.watch.course.speed : C.speed0) : 0;
+          return Object.assign({}, a, { d: a.d + ahead, vy: 0, at: a.t });
+        }
+        const k = (T - a.t) / Math.max(1, b.t - a.t);
+        return { d: lerp(a.d, b.d, k), y: lerp(a.y, b.y, k), sc: a.sc, st: a.st, rid: a.rid, sh: a.sh, vy: (b.y - a.y) / Math.max(1, (b.t - a.t) / STEP_MS), at: a.t };
+      }
+      return null;
+    }
+    const flyingIn = (id) => R.players.filter((p) => !p.me && p.rid === id && p.st === 'fly');
+    const liveRace = () => { const h = hostOf(R.players); return h && h.race ? h.race : null; };
+    // is there anyone left to watch in the race you just crashed out of?
+    function othersFlying() { return !!R.rm && !!R.rid && flyingIn(R.rid).length > 0; }
+    const newCourse = (seed) => { const c = E.create(seed); c.events = null; c.invuln = Infinity; c.y = c.py = C.ceiling; return c; };
+    // the course's own flier is parked against the ceiling, invulnerable, so it never takes a pickup or ends the course
+    const stepCourse = (c) => { c.y = C.ceiling; c.vy = -1; E.step(c, false); };
+    function watch(race) {
+      if (!R.rm || !(mode === 'title' || mode === 'over' || mode === 'ready')) return false;
+      const live = liveRace();
+      race = race || (R.rid ? (live && live.id === R.rid ? live : { id: R.rid, seed: R.seed }) : live);
+      if (!race) return false;
+      const fliers = flyingIn(race.id);
+      if (!fliers.length) return false;
+      const lead = fliers.slice().sort((a, b) => b.d - a.d)[0];
+      R.watch = { race, follow: lead.peer, course: newCourse(race.seed), outAt: 0, outY: 0, lastSc: -1, rot: 0, vy: 0, al: 1, view: 0, cur: null, uiAt: 0 };
+      if (R.rid !== race.id) R.watchRid = race.id;
+      runMode = 'race';
+      closeSheet(); $('share').hidden = true;
+      s = R.watch.course; ghost = null;
+      hudReset(); hud.race.hidden = true; R.lastBoard = 0;
+      setMode('watch');
+      Music.set({ intensity: 1, bpm: 104 });
+      Sound.swoosh();
+      watchUI();
+      return true;
+    }
+    function watchOrRoom() { if (!watch()) openSheet('race'); }
+    function stopWatch(toRoom) {
+      const was = !!R.watch;
+      R.watch = null;
+      if (mode === 'watch') goTitle();
+      if (was && toRoom && R.rm) openSheet('race');
+    }
+    function setFollow(peer) { const w = R.watch; w.follow = peer; w.outAt = 0; w.lastSc = -1; w.rot = 0; watchUI(); }
+    // arrows: the next flier in joining order; after a crash: whoever is in the lead
+    function watchSwitch(dir, auto) {
+      const w = R.watch; if (!w) return false;
+      const list = flyingIn(w.race.id);
+      if (auto) { const lead = list.filter((p) => p.peer !== w.follow).sort((a, b) => b.d - a.d)[0]; if (!lead) return false; setFollow(lead.peer); return true; }
+      list.sort((a, b) => a.j - b.j || (a.peer < b.peer ? -1 : 1));
+      if (!list.length) return false;
+      const i = list.findIndex((p) => p.peer === w.follow);
+      const next = list[i < 0 ? 0 : (i + dir + list.length) % list.length];
+      if (next.peer !== w.follow) { setFollow(next.peer); Sound.swoosh(); }
+      return true;
+    }
+    function watchUI() {
+      const w = R.watch; if (!w) return;
+      w.uiAt = now();
+      const f = R.players.find((p) => p.peer === w.follow), list = flyingIn(w.race.id), n = list.length;
+      $('watchName').textContent = f ? f.nick : '…';
+      $('watchInfo').textContent = w.cur && w.cur.st === 'out' ? 'Crashed with ' + w.cur.sc + (w.cur.sc === 1 ? ' point' : ' points') : n > 1 ? n + ' still flying' : 'Last one flying!';
+      const others = list.some((p) => p.peer !== w.follow);
+      $('watchPrev').disabled = $('watchNext').disabled = !others;
+    }
+    // once a frame, before drawing: move the course along with the watched flier; returns the in-between-steps blend
+    function watchFrame() {
+      const w = R.watch;
+      if (!w) { goTitle(); return 1; }
+      const T = now() - WATCH_DELAY;
+      let cur = sampleAt(w.follow, T);
+      if (!cur || !R.players.some((p) => p.peer === w.follow && p.rid === w.race.id)) { // they left the room
+        if (!watchSwitch(1, true)) { stopWatch(true); return 1; }
+        cur = sampleAt(w.follow, T); if (!cur) return w.al;
+      }
+      if (cur.st === 'out') {
+        if (!w.outAt) {
+          w.outAt = now(); w.outY = cur.y;
+          Sound.thud(); burst(C.x, cur.y, 8, 'feather', 5); burst(C.x, cur.y, 6, 'star', 4); shake(4);
+          popup('Out!', C.x + 40, cur.y - 30, { size: 44, color: '#ff5d73', vy: -0.5, life: 80 });
+          w.cur = cur; watchUI();
+        }
+        if (now() - w.outAt > 1600) { // on to whoever is still flying, or the results
+          if (!watchSwitch(1, true)) { stopWatch(true); return 1; }
+          cur = sampleAt(w.follow, T); if (!cur) return w.al;
+        }
+      }
+      // the course only runs forward: if the watched flier is behind it, start over and catch up
+      if (w.course.dist > cur.d + w.course.speed * 2) { w.course = newCourse(w.race.seed); s = w.course; }
+      const c = w.course, before = c.dist, far = cur.d - c.dist > 400;
+      for (let n = 0; c.dist < cur.d && n < (far ? 40000 : 8); n++) stepCourse(c);
+      bgDist += Math.min(60, Math.max(0, c.dist - before));
+      if (cur.st === 'fly') for (const it of c.items) {
+        if (it.taken) continue;
+        const dx = it.x - C.x, dy = it.y - cur.y, rr = C.radius + C.itemRadius + 3;
+        if (dx * dx + dy * dy < rr * rr) { it.taken = true; burst(it.x, it.y, 8, 'spark', 3); if (it.kind === 'mallow') Sound.mallow(); else Sound.shield(); }
+      }
+      w.al = clamp((cur.d - (c.dist - c.speed)) / c.speed, 0, 1);
+      w.view = c.dist - (1 - w.al) * c.speed;
+      // tilt with the climb, beat the wings on a flap
+      if (cur.st === 'fly') {
+        if (cur.vy < -2.5 && w.vy >= -1) P1.wingV = -1;
+        w.vy = cur.vy;
+        w.rot = lerp(w.rot, clamp(cur.vy * 0.075, -0.42, 0.95), cur.vy < 0 ? 0.35 : 0.12);
+      }
+      P1.dispX = C.x; P1.dispY = cur.st === 'out' ? w.outY : cur.y; // chompers keep an eye on them
+      w.cur = cur;
+      if (cur.sc !== w.lastSc) {
+        const up = w.lastSc >= 0 && cur.sc > w.lastSc;
+        w.lastSc = cur.sc; hud.score.textContent = String(cur.sc);
+        if (up) { hud.score.classList.remove('pop'); void hud.score.offsetWidth; hud.score.classList.add('pop'); Sound.score(0); }
+      }
+      if (now() - w.uiAt > 300) watchUI();
+      return w.al;
+    }
+    function drawWatch() {
+      const w = R.watch; if (!w || !w.cur) return;
+      const T = now() - WATCH_DELAY;
+      const tag = (text, x, y, color) => { ctx.font = '14px "Lilita One",sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.fillStyle = color; ctx.strokeText(text, x, y); ctx.fillText(text, x, y); };
+      // everyone else in the race, see-through, where they really are on the course
+      for (const p of R.players) {
+        if (p.me || p.rid !== w.race.id || p.peer === w.follow) continue;
+        const sp = sampleAt(p.peer, T); if (!sp) continue;
+        if (sp.st === 'out' && T - sp.at > 1200) continue;
+        let x = C.x + (sp.d - w.view);
+        const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
+        if (off) { x = clamp(x, 18, C.width - 18); tag((off < 0 ? '◀ ' : '') + p.nick + (off > 0 ? ' ▶' : ''), x + off * -14, sp.y, '#ffffffd0'); continue; }
+        drawFlier(P.CHAR_BY_ID[p.ch], x, sp.y, clamp(sp.vy * 0.075, -0.42, 0.95), 1, 1, sp.st === 'out' ? 0.3 : 0.55, { still: sp.st === 'out' });
+        tag(p.nick, x, sp.y - 44, '#ffffff');
+      }
+      // the one being watched, solid, with a gold name; after a crash they tumble out of view
+      const f = R.players.find((p) => p.peer === w.follow); if (!f) return;
+      const cur = w.cur, out = cur.st === 'out', since = out ? (now() - w.outAt) / 1000 : 0;
+      const alpha = out ? clamp(1 - since / 1.3, 0, 1) : 1;
+      if (alpha <= 0) return;
+      const x = C.x + (cur.d - w.view), y = out ? w.outY + since * since * 520 - since * 120 : cur.y;
+      drawFlier(P.CHAR_BY_ID[f.ch], x, y, out ? w.rot + since * 7 : w.rot, 1, 1, alpha, { still: out });
+      if (cur.sh && !out) {
+        const r = (bigHead() ? 54 : 40) + Math.sin(now() / 140) * 2;
+        ctx.lineWidth = 3; ctx.strokeStyle = '#bff4ffd0'; ctx.fillStyle = '#9be7ff22';
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#ffffffaa'; ctx.beginPath(); ctx.arc(x, y, r - 6, -2.4, -1.6); ctx.stroke();
+      }
+      ctx.globalAlpha = alpha; tag(f.nick, x, y - 46, '#ffd23f'); ctx.globalAlpha = 1;
+    }
 
     // ----- sheet UI
     let msg = '', msgOk = false;
@@ -2205,7 +2406,7 @@
           '<button id="raceInvite" class="race-invite" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Copy invite link</span></button>' +
           '<div id="raceStatus" class="race-status"></div>' +
           '<div id="racePlayers" class="race-list"></div>' +
-          '<div class="race-actions"><button id="raceStart" class="btn btn-play"><span>Start race</span></button><button id="raceJoinNow" class="btn btn-play" hidden><span>Join this race</span></button><button id="raceLeave" class="btn btn-alt">Leave room</button></div>' +
+          '<div class="race-actions"><button id="raceStart" class="btn btn-play"><span>Start race</span></button><button id="raceJoinNow" class="btn btn-play" hidden><span>Join this race</span></button><button id="raceWatch" class="btn btn-alt" hidden>Watch the race</button><button id="raceLeave" class="btn btn-alt">Leave room</button></div>' +
         '</section></div>';
     }
     function render() {
@@ -2245,17 +2446,18 @@
       const h = hostOf(R.players), host = !!h && h.me;
       const live = h && h.race ? h.race : null, liveRacers = live ? R.players.filter((p) => p.rid === live.id) : [];
       const running = liveRacers.some((p) => p.st === 'fly');
-      const inThis = live && R.rid === live.id;
-      const rows = (R.rid ? standings().concat(R.players.filter((p) => p.rid !== R.rid)) : R.players.slice().sort((a, b) => a.j - b.j));
+      const inThis = live && R.rid === live.id, shown = live && shownRid() === live.id; // racing in it / racing or watching it
+      const sid = shownRid() || (live ? live.id : null); // late arrivals see the race in progress too
+      const rows = sid ? R.players.filter((p) => p.rid === sid).sort((a, b) => b.sc - a.sc || b.d - a.d).concat(R.players.filter((p) => p.rid !== sid).sort((a, b) => a.j - b.j)) : R.players.slice().sort((a, b) => a.j - b.j);
       $('racePlayers').innerHTML = rows.map((p, i) => {
-        const c = P.CHAR_BY_ID[p.ch], inRace = R.rid && p.rid === R.rid;
+        const c = P.CHAR_BY_ID[p.ch], inRace = sid && p.rid === sid;
         const status = inRace ? (p.st === 'fly' ? 'flying · ' + p.sc : 'out · ' + p.sc) : p.v < RACE_V && !p.me ? 'old version: reload' : 'waiting';
         return '<div class="race-row' + (p.me ? ' me' : '') + '">' + (inRace ? '<em>' + (i + 1) + '</em>' : '') + '<img src="' + spriteURL(c.sprite) + '" alt=""><b>' + esc(p.nick) + (p.me ? ' (you)' : '') + (h && p.peer === h.peer ? ' \u{1F451}' : '') + '</b><span>' + status + '</span></div>';
       }).join('');
       const st = $('raceStatus');
-      if (inThis && finished()) { const w = standings()[0]; st.textContent = w.me ? 'You won! \u{1F3C6}' : w.nick + ' wins with ' + w.sc + '!'; }
+      if (shown && finished()) { const w = standings()[0]; st.textContent = w.me ? 'You won! \u{1F3C6}' : w.nick + ' wins with ' + w.sc + '!'; }
       else if (inThis) st.textContent = 'Race on… ' + liveRacers.filter((p) => p.st === 'fly').length + ' still flying';
-      else if (running) st.textContent = 'A race is in progress. Jump in on the same course, or wait for the next one.';
+      else if (running) st.textContent = 'A race is in progress. Watch it, or jump in on the same course.';
       else if (R.joining && R.players.length < 2) st.textContent = now() - R.joinT < 5000 ? 'Looking for room ' + R.code + '…' : 'Nobody is in ' + R.code + ' yet. Check the code with your friend' + (R.pub ? ', and make sure you both use ' + PUBLIC_SITE.replace(/^https:\/\//, '').replace(/\/$/, '') + '.' : ', and make sure you both opened the same link.');
       else st.textContent = R.players.length < 2 ? 'Waiting for friends to join… tell them the code.' : host ? R.players.length + ' players here. Ready when you are!' : 'Waiting for ' + (h ? h.nick : 'the host') + ' to start…';
       const startBtn = $('raceStart');
@@ -2263,6 +2465,7 @@
       startBtn.disabled = R.players.length < 2;
       startBtn.querySelector('span').textContent = R.rid && finished() ? 'Rematch' : 'Start race';
       $('raceJoinNow').hidden = !(live && !inThis && running);
+      $('raceWatch').hidden = !(live && flyingIn(live.id).length && !(inThis && !R.myOut));
     }
     function onClick(e) {
       const id = e.target.closest('button') && e.target.closest('button').id, row = e.target.closest('[data-room]');
@@ -2272,6 +2475,7 @@
       if (id === 'raceJoin') { Sound.click(); setNick($('raceNick').value); msg = ''; join($('raceCode').value); return true; }
       if (id === 'raceStart') { Sound.click(); start(); return true; }
       if (id === 'raceJoinNow') { Sound.click(); const h = hostOf(R.players); if (h && h.race) begin(h.race); return true; }
+      if (id === 'raceWatch') { Sound.click(); watch(liveRace()); return true; }
       if (id === 'raceLeave') { Sound.click(); leave(); return true; }
       if (id === 'raceUpdate') { Sound.click(); Updates.apply(); return true; }
       if (id === 'raceInvite') { Sound.click(); invite(); return true; }
@@ -2288,10 +2492,11 @@
       catch (e) { note('Send your friend this link: ' + link, true); }
     }
     return {
-      init, html, render, onClick, tick, out, draw, board, overLine, setNick,
+      init, html, render, onClick, tick, out, draw, board, overLine, setNick, watch, watchOrRoom, stopWatch, watchSwitch, watchFrame, othersFlying,
       get active() { return runMode === 'race' && !!R.rid; },
       inRoom: () => !!R.rm,
-      debug: () => ({ avail: R.avail, code: R.code, rid: R.rid, host: amHost(), players: R.players.map((p) => ({ nick: p.nick, st: p.st, sc: p.sc, rid: p.rid, me: p.me, v: p.v })), open: R.open.slice(), finished: finished(), pending: R.pending && Object.assign({}, R.pending), invite: R.invite }),
+      debug: () => ({ avail: R.avail, code: R.code, rid: R.rid, host: amHost(), players: R.players.map((p) => ({ nick: p.nick, st: p.st, sc: p.sc, rid: p.rid, me: p.me, v: p.v })), open: R.open.slice(), finished: finished(), pending: R.pending && Object.assign({}, R.pending), invite: R.invite,
+        watching: R.watch ? { follow: (R.players.find((p) => p.peer === R.watch.follow) || {}).nick || null, tick: R.watch.course.tick, seed: R.watch.race.seed, score: R.watch.lastSc } : null }),
     };
   })();
 

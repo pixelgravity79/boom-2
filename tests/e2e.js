@@ -359,19 +359,51 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       const board = await A.textContent('#raceBoard');
       ok(board.includes('You') && board.includes('Sam'), board);
     });
-    await check('first crash -> waiting; last flier out -> both see the same winner', async () => {
+    let bScore = 0, C = null;
+    await check('crash out early: you watch the leader live on the same course (spectator mode)', async () => {
       await B.evaluate(() => FlappyLab.autopilot(false));
       await B.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
-      const b = await B.evaluate(() => FlappyLab.live().score);
-      await A.waitForFunction((k) => FlappyLab.live().score >= k + 1, b, { timeout: 60000 });
+      bScore = await B.evaluate(() => FlappyLab.live().score);
+      ok((await B.textContent('#againBtn')).includes('Watch the race'), await B.textContent('#againBtn'));
+      await B.waitForFunction(() => FlappyLab.mode() === 'watch', null, { timeout: 6000 }); // by itself, after a look at the score
+      await B.waitForTimeout(1200);
+      const w = await B.evaluate(() => FlappyLab.race().watching), a = await A.evaluate(() => FlappyLab.live());
+      ok(w && w.follow === 'Alex', JSON.stringify(w));
+      ok(Math.abs(a.tick - w.tick) < 45, 'course out of step: Alex at tick ' + a.tick + ', watcher at ' + w.tick);
+      ok(Math.abs(Number(await B.textContent('#score')) - a.score) <= 1, 'watched score ' + (await B.textContent('#score')) + ' vs ' + a.score);
+      ok((await B.textContent('#watchName')) === 'Alex' && (await B.isVisible('#raceBoard')), 'watch bar and live board');
+      ok((await B.evaluate(() => FlappyLab.save().stats.runs)) === 1, 'watching is not a flight');
+      // back to the room, and in again
+      await B.click('#watchExit');
+      await B.waitForSelector('#raceWatch:not([hidden])', { timeout: 4000 });
+      await B.click('#raceWatch');
+      await B.waitForFunction(() => FlappyLab.mode() === 'watch', null, { timeout: 4000 });
+    });
+    await check('arriving late: the room shows the race in progress and offers to watch it', async () => {
+      C = await openP('C');
+      await C.click('#raceBtn'); await C.fill('#raceNick', 'Cal');
+      await C.fill('#raceCode', await A.evaluate(() => FlappyLab.race().code)); await C.click('#raceJoin');
+      await C.waitForSelector('#raceWatch:not([hidden])', { timeout: 6000 });
+      ok((await C.textContent('#racePlayers')).includes('flying'), await C.textContent('#racePlayers'));
+      ok(await C.isVisible('#raceJoinNow'), 'can still jump in');
+      await C.click('#raceWatch');
+      await C.waitForFunction(() => FlappyLab.mode() === 'watch' && FlappyLab.race().watching.follow === 'Alex', null, { timeout: 5000 });
+      await C.waitForTimeout(1000);
+      const w = await C.evaluate(() => FlappyLab.race().watching), at = await A.evaluate(() => FlappyLab.live().tick);
+      ok(Math.abs(at - w.tick) < 45, 'late watcher out of step: ' + at + ' vs ' + w.tick);
+    });
+    await check('last flier out -> racers and watchers all see the same winner', async () => {
+      await A.waitForFunction((k) => FlappyLab.live().score >= k + 1, bScore, { timeout: 60000 });
       await A.evaluate(() => FlappyLab.autopilot(false));
       await A.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
       await A.waitForFunction(() => FlappyLab.race().finished, null, { timeout: 5000 });
       await B.waitForFunction(() => FlappyLab.race().finished, null, { timeout: 5000 });
       await A.waitForSelector('#raceStatus', { timeout: 4000 });
       ok((await A.textContent('#raceStatus')).includes('You won'), await A.textContent('#raceStatus'));
-      await B.waitForSelector('#raceStatus', { timeout: 4000 });
-      ok((await B.textContent('#raceStatus')).includes('Alex wins'), await B.textContent('#raceStatus'));
+      for (const [who, pg] of [['B', B], ['C', C]]) {
+        await pg.waitForFunction(() => FlappyLab.mode() !== 'watch' && !document.getElementById('sheet').hidden, null, { timeout: 8000 });
+        ok((await pg.textContent('#raceStatus')).includes('Alex wins'), who + ': ' + (await pg.textContent('#raceStatus')));
+      }
       ok(await A.isVisible('#raceStart') && (await A.textContent('#raceStart')).includes('Rematch'), 'host can rematch');
     });
     await check('race flights count as flights', async () => ok((await A.evaluate(() => FlappyLab.save().stats.runs)) >= 1));
@@ -428,6 +460,7 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await B.evaluate(() => FlappyLab.autopilot(false));
       await B.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
       const bs = await B.evaluate(() => FlappyLab.live().score);
+      await B.waitForFunction(() => FlappyLab.mode() === 'watch' && FlappyLab.race().watching.follow === 'Alex', null, { timeout: 6000 }); // spectating over the public relay too
       await A.waitForFunction((k) => FlappyLab.live().score >= k + 1, bs, { timeout: 60000 });
       await A.evaluate(() => FlappyLab.autopilot(false));
       await A.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });

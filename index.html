@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="ff-build" content="07aefa7c93">
+<meta name="ff-build" content="40e70955e8">
 <meta name="theme-color" content="#1d1442">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
-<!--INLINE:style.css--><link rel="stylesheet" href="style.css?v=07aefa7c93"><!--/INLINE-->
+<!--INLINE:style.css--><link rel="stylesheet" href="style.css?v=40e70955e8"><!--/INLINE-->
 </head>
 <body>
 <div id="app">
@@ -112,6 +112,16 @@
     </div>
     <div id="countdown" class="countdown" hidden></div>
 
+    <!-- Watching a race (after a crash, or when arriving late) -->
+    <div id="watch" class="screen watch" hidden>
+      <div class="watch-bar">
+        <button id="watchPrev" class="icon-btn dark" aria-label="Watch another flier"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="watch-mid" aria-live="polite"><small>Watching</small><b id="watchName">…</b><span id="watchInfo"></span></div>
+        <button id="watchNext" class="icon-btn dark" aria-label="Watch another flier"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <button id="watchExit" class="btn btn-alt">Race room</button>
+    </div>
+
     <!-- Game over -->
     <div id="over" class="screen over" hidden>
       <div class="bubble-quip"><span id="quip">Pipe: undefeated.</span></div>
@@ -180,9 +190,9 @@
     <label class="haptic-hack" aria-hidden="true"><input type="checkbox" switch id="hapticSwitch" tabindex="-1"></label>
   </div>
 </div>
-<!--INLINE:engine.js--><script src="engine.js?v=07aefa7c93"></script><!--/INLINE-->
-<!--INLINE:progress.js--><script src="progress.js?v=07aefa7c93"></script><!--/INLINE-->
+<!--INLINE:engine.js--><script src="engine.js?v=40e70955e8"></script><!--/INLINE-->
+<!--INLINE:progress.js--><script src="progress.js?v=40e70955e8"></script><!--/INLINE-->
 <!--ASSETS--><!--/ASSETS-->
-<!--INLINE:game.js--><script src="game.js?v=07aefa7c93"></script><!--/INLINE-->
+<!--INLINE:game.js--><script src="game.js?v=40e70955e8"></script><!--/INLINE-->
 </body>
 </html>

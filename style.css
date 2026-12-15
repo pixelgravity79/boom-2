@@ -253,6 +253,16 @@ img{-webkit-user-drag:none;user-select:none}
 .update-pill:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .race-note{background:#ffe1e5;border:3px solid var(--ink);border-radius:16px;padding:10px 12px;font-weight:800;font-size:14px;margin-bottom:12px}
 .race-note.ok{background:#d4f8dc}
+.watch{justify-content:flex-end;gap:10px}
+.watch-bar{display:flex;align-items:center;gap:8px;width:min(340px,100%);background:var(--cream);border:3px solid var(--ink);border-radius:22px;padding:8px;box-shadow:0 5px 0 var(--ink);animation:rise .42s cubic-bezier(.2,1.3,.4,1) both}
+.watch-bar .icon-btn{flex:none}
+.watch-bar .icon-btn[disabled]{opacity:.3;box-shadow:0 4px 0 var(--ink);transform:none}
+.watch-mid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.15}
+.watch-mid small{font:800 11px var(--ft);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.watch-mid b{font:24px var(--fd);font-weight:400;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-mid span{font:800 13px var(--ft);color:var(--muted);white-space:nowrap}
+.watch #watchExit{min-height:44px;font-size:18px;padding:6px 22px;animation:rise .42s cubic-bezier(.2,1.3,.4,1) .06s both}
+#hud.watching #pill,#hud.watching #mallowChip,#hud.watching #shieldChip,#hud.watching #streak{display:none}
 .race-field{display:flex;flex-direction:column;gap:4px;font-weight:800;font-size:14px;margin-bottom:12px}
 .race input{font:800 16px var(--ft);color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:14px;padding:10px 12px;width:100%;user-select:text;-webkit-user-select:text}
 .race .btn-play{margin:4px auto 14px;display:flex;white-space:nowrap}
