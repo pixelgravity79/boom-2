@@ -128,3 +128,10 @@ On every size:
 - **Leaving a room or a search:** LEAVE, CANCEL SEARCH (or Escape) in the lobby now goes back to Versus, where you came from, instead of the title.
 
 `tests/e2e.cjs` now also runs on a phone held sideways. It checks every size for two things: that the chicken isn't hidden behind the title text, and that the game-over card fits on screen.
+
+## Tab icon (2026-12-15)
+
+The user asked for the logo on the browser tab. The page had no icon, so browsers showed a blank default.
+- **Chosen design:** "BH" in the title logo's style: Lilita One, a yellow B and a cream H, tilted, with the ink outline, on grass green. It reads at 16 px on light and dark tab bars. A version with Beanie's face was tried, but it blurred at tab size.
+- **Files:** `tools/make_icon.cjs` draws a 32 px tab icon and a 180 px home-screen icon (full-bleed, since iOS rounds the corners). `build.js` puts both into `dist/index.html` and `dist/live.html` as data URLs.
+- **claude.ai:** its tab icon comes from claude.ai, so it can't be a custom picture.

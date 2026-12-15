@@ -62,6 +62,14 @@ const chickenOnScreen = (page) => page.evaluate(() => {
         assert(!(px.x > b.x && px.x < b.x + b.width && px.y > b.y && px.y < b.y + b.height), `chicken at ${px.x.toFixed(0)},${px.y.toFixed(0)} is behind ${sel}`);
       }
     });
+    if (label === 'iPhone 13') await check('the tab icon is the logo (a 32 px picture), with a home-screen icon too', async () => {
+      const icons = await page.evaluate(async () => {
+        const size = (href) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im.naturalWidth); im.onerror = () => ok(0); im.src = href; });
+        const tab = document.querySelector('link[rel="icon"]'), home = document.querySelector('link[rel="apple-touch-icon"]');
+        return { tab: tab && await size(tab.href), home: home && await size(home.href) };
+      });
+      assert(icons.tab === 32 && icons.home === 180, JSON.stringify(icons));
+    });
     await check('a tap starts the game and hops forward', async () => {
       const box = await page.locator('#gl').boundingBox();
       if (opts.hasTouch) await page.touchscreen.tap(box.width / 2, box.height * 0.6);

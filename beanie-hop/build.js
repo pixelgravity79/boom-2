@@ -27,8 +27,11 @@ const res = await build({
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
 let html = fs.readFileSync(path.join(root, 'src/index.html'), 'utf8');
-html = html.replace('<!--STYLE-->', () => `<style>\n${css}</style>`).replace('<!--SCRIPT-->', () => `<script>\n${js}</script>`);
-if (html.includes('<!--STYLE-->') || html.includes('<!--SCRIPT-->')) throw new Error('template placeholders left');
+// the tab icon and the phone home-screen icon: the logo's "BH" (made by tools/make_icon.cjs)
+const png = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'assets', f)).toString('base64');
+const icons = `<link rel="icon" type="image/png" sizes="32x32" href="${png('icon-32.png')}">\n<link rel="apple-touch-icon" href="${png('icon-180.png')}">`;
+html = html.replace('<!--STYLE-->', () => `<style>\n${css}</style>`).replace('<!--SCRIPT-->', () => `<script>\n${js}</script>`).replace('<!--ICONS-->', () => icons);
+if (/<!--(STYLE|SCRIPT|ICONS)-->/.test(html)) throw new Error('template placeholders left');
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/index.html'), html);
 

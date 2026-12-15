@@ -33,6 +33,7 @@ Claude ported your online layer from the deployed page into the game's readable 
 - The race countdown sits below your chicken instead of on top of it.
 - The NEW BEST! toast no longer stays over the PAUSED card.
 - LEAVE or CANCEL SEARCH in a room lobby goes back to the Versus menu instead of the title screen.
+- The browser tab shows the game's logo: "BH" in the logo's yellow and cream, on green. There's a matching icon for a phone's home screen. Both are built into the page, so nothing else needs uploading.
 
 **No server bugs were found.** Claude tested the live site against your server on iPhone SE, iPhone 13, iPad and desktop:
 - Rooms and Quick Race both matched, and countdowns started within 16–61 ms of each other.

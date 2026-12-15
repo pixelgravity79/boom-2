@@ -61,6 +61,7 @@ node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published 
 | `assets/` | the head cut-outs, portraits and face positions made from the photos |
 | `assets-src/*-photo.*` | the original photos (Beanie, Red Tee, Pom-Pom, Curls, the dog) |
 | `tools/make_dog.py` | dog photo to the chaser's head cut-out and portrait (rembg) |
+| `tools/make_icon.cjs` | draws the tab icon and phone home-screen icon (`assets/icon-32.png`, `assets/icon-180.png`): the logo's "BH" |
 | `tools/make_face.py` | photo to a sharp head cut-out (MediaPipe landmarks and segmentation, plus rembg for hair and hat edges), a portrait, and where the eyes and chin are; `--prefix` per character |
 | `collab/` | working with the other AIs; start at `collab/README.md` |
 | `tests/` | `sim.test.js`, `progress.test.js`, `render.test.js`, `versus.test.js`, `collab.test.js`; in the browser `e2e.cjs`, `e2e-versus.cjs` (claude.ai rooms) and `e2e-live.cjs` (the online version against `race-server-mock.cjs`, a stand-in for its server) |

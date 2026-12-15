@@ -112,6 +112,8 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
   - Ghosts fade almost away while they stand on your chicken (everyone starts on the same spot), so they never hide your own head.
 - **The chaser is a dog** (from the user's photo; `tools/make_dog.py` with rembg). If you don't hop for 6 seconds (or fall too far behind), it sprints in from behind, barking. Hopping doesn't call it off: get 7 rows past where the chase began and it gives up; otherwise it pounces. It replaced the eagle; the sim still calls it `eagle` so saves and tests stay compatible.
 - **Build:** three single-file pages of about 1.3 MB each: `dist/index.html`, `dist/artifact.html` (claude.ai) and `dist/live.html` (the online site, marked `data-live`).
+  - The standalone and online pages carry their own tab icon and phone home-screen icon: the logo's "BH" in yellow and cream on green, drawn by `tools/make_icon.cjs`.
+  - On claude.ai the tab icon comes from claude.ai itself, so it can't be a custom picture.
 - **Tests:**
   - `tests/progress.test.js`: 18 shop, achievement and save tests.
   - `tests/render.test.js`: 5 tests:
