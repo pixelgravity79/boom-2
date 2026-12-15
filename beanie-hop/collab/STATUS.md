@@ -53,7 +53,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
   - Death animations: car (pancake, face up), train (launched), water (sinks), eagle (carried off).
 - **Controls:** tap, swipe, and keyboard (arrows/WASD/Space). Input is buffered. Keyboard users can Tab between buttons (with a visible focus ring) and press them with Enter or Space.
 - **Sound:** synthesized effects and music, including crossing bells and train horns.
-- **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved.
+- **Screens:** title, HUD, pause, and game over with the portrait. Best score, corn and settings are saved. On a phone held sideways (short, wide screens) the title, menus and game-over card go side by side, so the chicken and every button stay in view. The race countdown sits below your chicken, never over it.
 - **Characters:** three characters bought with corn: Beanie, Red Tee and Pom-Pom. They're all white chickens; each one's photo head is what sets them apart. See `src/progress.js` and `src/characters.js`.
 - **Secret character:** Curls (from the user's photo) unlocks once every achievement is earned; she can't be bought. Full Flock counts only the shop characters, so there is no circular unlock.
 - **Photo heads** (`src/render/photo.js`): each head is the real photo, sharp and unlit, so it looks exactly like them. It sits on top of the body, on the axis the chicken turns round, and faces the camera every frame. So when the chicken turns, the body, wings and tail turn underneath while the face stays put, always visible whichever way it hops. All heads are sized so the eyes are the same distance apart. Heads never tilt in the game. When run over, the photo lies face-up on the road. The dog is blocky like the chickens, in the real dog's charcoal with its white chest, and its head is its photo too. It turns smoothly, and running away from you it shows the back of its head (its photo darkened to its fur colour). (Earlier versions rebuilt the heads in 3D. The user found that looked too low-resolution, so it was replaced; it's in the git history.)
@@ -76,7 +76,7 @@ ChatGPT Work's earlier files for this game could not be recovered: they were not
   - `tests/versus.test.js`: 20 tests (codes, untrusted presence, multi-device races on an in-memory room, and online races against `tests/race-server-mock.cjs`: matching, rooms, host hand-over, back-off and giving up).
   - `tests/e2e-versus.cjs`: 12 browser checks, including a full live race between two tabs through a stand-in room (`tests/fake-room-browser.js`) and the race menu.
   - `tests/e2e-live.cjs`: 12 browser checks of `dist/live.html` against the stand-in server: Quick Race, rooms, race rules, results, a dropped connection, the `#versus` link and the software renderer.
-  - `tests/e2e.cjs`: 56 browser checks on iPhone 13, Pixel 7, iPad Mini landscape and desktop, including the eagle warning, buying and wearing characters, and achievements. All pass.
+  - `tests/e2e.cjs`: 70 browser checks on iPhone 13, Pixel 7, iPad Mini landscape, iPhone 13 landscape and desktop. They include the eagle warning, buying and wearing characters, achievements, the chicken not hidden behind the title text, and the game-over card fitting on screen. All pass.
 - **Round 1 reviews from all three AIs are integrated;** see `collab/LOG.md`.
 
 ## Key design decision to challenge

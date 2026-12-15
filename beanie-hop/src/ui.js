@@ -79,6 +79,7 @@ export class UI {
     if (screen !== 'countdown') this.countdown(null);
     $('pause-btn').classList.toggle('hidden', screen !== 'play');
     this.el.pause.classList.toggle('hidden', screen !== 'pause');
+    if (screen === 'pause' || screen === 'over') { clearTimeout(this.toastTimer); this.el.toast.classList.remove('show'); }   // e.g. NEW BEST! over the PAUSED card
     this.el.over.classList.toggle('hidden', screen !== 'over');
   }
 

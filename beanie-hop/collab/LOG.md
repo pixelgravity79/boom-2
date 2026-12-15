@@ -111,3 +111,20 @@ To publish these on the site, `dist/live.html` replaces the site's page; the ser
 - A private-room race between two test players passed: same course, GO within 16–47 ms, the faded ghost at the start, NEW BEST! beside the face, the race menu, and the grey NEXT RACE when left alone.
 - Tab and Space work the buttons.
 - There were no page errors.
+
+## Polish sweep 2 (2026-12-15)
+
+Claude took screenshots of every screen of the online build on iPhone SE, iPhone 13, iPhone 13 held sideways, Pixel 7, iPad landscape and desktop, including the race screens with two players. Portrait phones, tablet and desktop were fine. A phone held sideways (342 px tall) was not:
+
+| Issue | Fix |
+|---|---|
+| Title: the chicken stood behind TAP TO PLAY and the logo | The logo goes on the left and the buttons on the right, with the chicken between them. |
+| Characters and Achievements showed one item; the lobby's player list shrank to a sliver; Versus showed only the nickname | Wider menus with two columns, smaller headings and buttons; the lobby always shows a player row. |
+| Game-over cards (solo, course, race) were cut off at the top or bottom, buttons off screen | The card goes side by side: the result on the left, the race or code and the buttons on the right. |
+| The race countdown covered both chickens (also partly on upright phones) | The countdown sits below your chicken, sized to the screen height. |
+
+On every size:
+- **NEW BEST! toast on pause:** it stayed on screen over the PAUSED card; it now clears when you pause or the game ends.
+- **Leaving a room or a search:** LEAVE, CANCEL SEARCH (or Escape) in the lobby now goes back to Versus, where you came from, instead of the title.
+
+`tests/e2e.cjs` now also runs on a phone held sideways. It checks every size for two things: that the chicken isn't hidden behind the title text, and that the game-over card fits on screen.

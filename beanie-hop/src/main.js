@@ -128,7 +128,7 @@ async function start(hot = {}) {
       enterRace(c.code, false);
     },
     startRace: () => startNextRace(),
-    leaveRace: () => leaveRace(),
+    leaveRace: () => { leaveRace(); openVersus(); },   // leaving a room or a search: back to Versus, where you came from
     buy: (id) => {
       if (!buy(save, id)) return;
       wear(id);
@@ -144,10 +144,11 @@ async function start(hot = {}) {
   ui.setDogPortrait(dogPortrait);
   // on the title screen, stand the chicken in the free space between the logo and the buttons
   const frameTitle = () => {
-    const top = document.querySelector('#title .logo').getBoundingClientRect().bottom;
-    const bottom = document.querySelector('#title .title-bottom').getBoundingClientRect().top;
+    const logo = document.querySelector('#title .logo').getBoundingClientRect();
+    const bar = document.querySelector('#title .title-bottom').getBoundingClientRect();
     const h = window.innerHeight || 1;
-    if (top > 0 && bottom > top) renderer.titleFocus = Math.min(0.75, Math.max(0.35, ((top + bottom) / 2 + 0.06 * h) / h));
+    if (logo.right > 0 && logo.right <= bar.left) renderer.titleFocus = 0.56;   // side by side (a phone on its side): mid-height
+    else if (logo.bottom > 0 && bar.top > logo.bottom) renderer.titleFocus = Math.min(0.75, Math.max(0.35, ((logo.bottom + bar.top) / 2 + 0.06 * h) / h));
   };
   window.addEventListener('resize', () => setTimeout(frameTitle, 50));
   requestAnimationFrame(frameTitle);
@@ -335,7 +336,7 @@ async function start(hot = {}) {
     },
     key: (code) => {
       if (mode === 'shop' || mode === 'trophies' || mode === 'versus') { if (code !== 'Escape') return 'menu'; ui.h.closeOverlay(); return true; }
-      if (mode === 'lobby' || mode === 'countdown') { if (code === 'Escape') leaveRace(); return code === 'Escape' || code === 'Space'; }
+      if (mode === 'lobby' || mode === 'countdown') { if (code === 'Escape') { leaveRace(); openVersus(); } return code === 'Escape' || code === 'Space'; }
       if (code === 'Escape' || code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'over') { sound.unlock(); if (!(vs && vs.kind === 'live')) ui.h.restart(); return true; }
       if ((code === 'Enter' || code === 'Space') && mode === 'pause') { resume(); return true; }

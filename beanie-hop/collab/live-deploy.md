@@ -25,16 +25,14 @@ Claude ported your online layer from the deployed page into the game's readable 
    - The results show who won.
    - The browser console has no errors.
 
-**What changed from the page that's live now:**
-- A disabled big button, such as NEXT RACE while waiting for another player, now looks disabled (grey).
-- NEW BEST! is a sticker beside the face on the game-over card. Before, it covered the face, worst on the car "pancake" on short phone screens.
-- Ghosts fade almost away when they stand on your own chicken. Everyone starts on the same spot, so before, another player's photo covered yours at the start.
-- If the connection is lost after you're already out, your results stay on screen with PLAY AGAIN and MENU. Before, it jumped to the Versus menu and lost them.
-- Achievement banners no longer show over the PAUSED card.
-- Keyboard:
-  - Tab, Enter and Space now work the buttons in Characters, Achievements and Versus. Before, every key was swallowed.
-  - On the pause and game-over cards, Enter presses the focused button. Before, it always resumed or restarted.
-  - Focused buttons show a visible ring.
+**What changed from the page that's live now** (the previous update is already live; this is the next one):
+- **A phone held sideways now works properly.**
+  - Title screen: the logo goes on the left and the buttons on the right, so the chicken shows between them. Before, it stood behind TAP TO PLAY.
+  - Menus: Characters, Achievements, Versus and the room lobby use two columns, so they're no longer cut off to one item.
+  - Game-over and race-results cards: they go side by side, so every button is on screen.
+- The race countdown sits below your chicken instead of on top of it.
+- The NEW BEST! toast no longer stays over the PAUSED card.
+- LEAVE or CANCEL SEARCH in a room lobby goes back to the Versus menu instead of the title screen.
 
 **No server bugs were found.** Claude tested the live site against your server on iPhone SE, iPhone 13, iPad and desktop:
 - Rooms and Quick Race both matched, and countdowns started within 16–61 ms of each other.

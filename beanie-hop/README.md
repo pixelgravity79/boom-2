@@ -30,6 +30,7 @@ Build with `node build.js`, then open `dist/index.html`. Each page is one self-c
 **Controls:**
 - Tap or swipe down hops toward you. Swipe left or right steps sideways, and swipe up hops back.
 - Keyboard: arrows or WASD, and Space hops. P or Esc pauses. Tab moves between buttons, and Enter or Space presses one.
+- Phones work upright or sideways: held sideways, the menus and cards go side by side.
 
 ## Commands
 
@@ -41,7 +42,7 @@ npm run handoff        # rebuild the messages for ChatGPT / Gemini / Grok in col
 npm run feedback       # read their replies (pasted files and pushed collab/<name> branches)
 npm run ask:gemini     # send Gemini its message through the API and save the reply
 npm run build          # -> dist/index.html, dist/artifact.html (claude.ai) and dist/live.html (the online site)
-npm run test:e2e       # browser tests: iPhone, Pixel, iPad, desktop, then live races (claude.ai rooms and the online server)
+npm run test:e2e       # browser tests: iPhone (upright and sideways), Pixel, iPad, desktop, then live races (claude.ai rooms and the online server)
 node tests/e2e.cjs artifact   # same tests on dist/artifact.html, the published variant
 ```
 

@@ -77,7 +77,7 @@ const shots = process.env.SHOTS;
     await a.waitForFunction(() => document.querySelectorAll('#raceboard div').length === 2, null, { timeout: 8000 });
     if (shots) await a.screenshot({ path: shots + '/live-race.png' });
   });
-  await check('results for both, then FIND NEXT RACE searches again and CANCEL SEARCH goes home', async () => {
+  await check('results for both, then FIND NEXT RACE searches again and CANCEL SEARCH goes back to Versus', async () => {
     await die(b);
     await b.waitForSelector('#over-vs:not(.hidden)');
     assert((await mode(a)) === 'play', 'Ann was stopped too');
@@ -88,8 +88,9 @@ const shots = process.env.SHOTS;
     await a.click('#again-btn');
     await a.waitForSelector('#lobby:not(.hidden)');
     assert((await a.textContent('#lobby-status')).startsWith('Looking'), 'not searching again');
-    await a.click('#lobby-leave');
-    await a.waitForFunction(() => BeanieHop.mode === 'title');
+    await a.click('#lobby-leave');   // back to Versus, where the search started
+    await a.waitForFunction(() => BeanieHop.mode === 'versus');
+    await a.click('#vs-done'); await a.waitForFunction(() => BeanieHop.mode === 'title');
     await b.click('#home-btn');
     await b.waitForFunction(() => BeanieHop.mode === 'title');
   });

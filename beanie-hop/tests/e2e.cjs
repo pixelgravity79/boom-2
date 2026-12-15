@@ -38,6 +38,7 @@ const chickenOnScreen = (page) => page.evaluate(() => {
     ['iPhone 13', { ...devices['iPhone 13'], deviceScaleFactor: 1 }],
     ['Pixel 7', { ...devices['Pixel 7'], deviceScaleFactor: 1 }],
     ['iPad Mini landscape', { ...devices['iPad Mini landscape'], deviceScaleFactor: 1 }],
+    ['iPhone 13 landscape', { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 }],
     ['Desktop 1280x720', { viewport: { width: 1280, height: 720 } }],
   ];
   for (const [label, opts] of targets) {
@@ -55,6 +56,11 @@ const chickenOnScreen = (page) => page.evaluate(() => {
       const c = await chickenOnScreen(page);
       assert(c.inside && c.visible, JSON.stringify(c));
       assert(await page.isVisible('#title') && !(await page.isVisible('#hud')), 'title/hud visibility');
+      const vp = page.viewportSize(), px = { x: (c.x + 1) / 2 * vp.width, y: (1 - c.y) / 2 * vp.height };
+      for (const sel of ['#title .logo', '#title .title-bottom']) {   // standing in the open, not behind the logo or the buttons
+        const b = await page.locator(sel).boundingBox();
+        assert(!(px.x > b.x && px.x < b.x + b.width && px.y > b.y && px.y < b.y + b.height), `chicken at ${px.x.toFixed(0)},${px.y.toFixed(0)} is behind ${sel}`);
+      }
     });
     await check('a tap starts the game and hops forward', async () => {
       const box = await page.locator('#gl').boundingBox();
@@ -117,6 +123,8 @@ const chickenOnScreen = (page) => page.evaluate(() => {
       const c = await chickenOnScreen(page);
       const card = await page.locator('#over .card').boundingBox();
       const vp = page.viewportSize();
+      const again = await page.locator('#again-btn').boundingBox(), home = await page.locator('#home-btn').boundingBox();
+      assert(card.y - 40 >= 0 && home.y + home.height <= vp.height && again.y >= 0, `the card doesn't fit: ${JSON.stringify({ card, vp })}`);
       const chickenY = (1 - c.y) / 2 * vp.height;
       const death = await page.evaluate(() => BeanieHop.game.death.kind);
       assert(death === 'eagle' || death === 'train' || death === 'splash' || death === 'swept' || chickenY < card.y, `card covers the chicken (${chickenY.toFixed(0)} vs ${card.y.toFixed(0)})`);
