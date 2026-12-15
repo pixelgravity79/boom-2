@@ -105,3 +105,9 @@ Tested against the real server on iPhone SE, iPhone 13, iPad landscape and deskt
 | Keyboard: Characters, Achievements and Versus swallowed every key (no Tab, Enter or Space). On the pause and game-over cards, Enter resumed or restarted whichever button was focused. | Tab, Enter and Space work buttons everywhere, with a visible focus ring. A button clicked with the mouse drops focus, so Space still hops. |
 
 To publish these on the site, `dist/live.html` replaces the site's page; the server needs no change. The copy-paste note for ChatGPT is `collab/live-deploy.md`.
+
+**Deployed (2026-12-15).** The user passed `collab/live-deploy.md` and `dist/live.html` to ChatGPT, and ChatGPT reported it was done. Claude then checked the site:
+- It serves `dist/live.html` byte for byte, apart from Cloudflare's injected bot-check script.
+- A private-room race between two test players passed: same course, GO within 16–47 ms, the faded ghost at the start, NEW BEST! beside the face, the race menu, and the grey NEXT RACE when left alone.
+- Tab and Space work the buttons.
+- There were no page errors.
