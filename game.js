@@ -316,11 +316,11 @@
   // moves with them, so the water mirrors the mountains at the right depth.
   const WATER = 456;                 // world y of the lake surface (the far shoreline)
   const STRIPS = {                   // world y of the top, height, tile width, parallax, resolution factor
-    far: { y: 182, h: 366, w: 840, par: 0.05, q: 0.5 },
-    near: { y: 238, h: 310, w: 840, par: 0.11, q: 0.62 },
-    hills: { y: 362, h: 186, w: 840, par: 0.19, q: 0.8 },
-    camp: { y: 376, h: 224, w: 840, par: 0.3, q: 1 },
-    bush: { y: 500, h: 100, w: 600, par: 0.55, q: 1 },
+    far: { y: 218, h: 330, w: 840, par: 0.05, q: 0.5 },     // (each strip starts just above its tallest shape:
+    near: { y: 282, h: 266, w: 840, par: 0.11, q: 0.62 },   //  every pixel of a strip is blended, empty or not)
+    hills: { y: 368, h: 180, w: 840, par: 0.19, q: 0.8 },
+    camp: { y: 418, h: 182, w: 840, par: 0.3, q: 1 },
+    bush: { y: 550, h: 50, w: 600, par: 0.55, q: 1 },
   };
   const GROUND_W = 192, GROUND_LIP = 10;   // ground tile width; grass tufts poke this far above the floor line
   // per time of day: the air colour far things fade into (and how much), light (multiply) and lift (add) for the
@@ -658,7 +658,7 @@
     { core: '#fff6ec', disc: '#ffb88f', halo: '#ffaaa8', r: 33, haloA: 0.62, rays: 0.035 },
   ];
   function paintSun(p, scale) {
-    const S = 300, m = S / 2, sc = scale || view.k * view.dpr * 0.6, c = mk(S * sc, S * sc), g = c.getContext('2d');   // soft: 0.6x resolution is plenty
+    const S = 240, m = S / 2, sc = scale || view.k * view.dpr * 0.6, c = mk(S * sc, S * sc), g = c.getContext('2d');   // soft: 0.6x resolution is plenty
     g.scale(c.width / S, c.height / S);
     if (p.rays) { g.save(); g.translate(m, m); for (let i = 0; i < 16; i++) { g.rotate(TAU / 16); const gr = g.createLinearGradient(0, 0, 0, -m); gr.addColorStop(0, rgba(hex(p.halo), p.rays * 2)); gr.addColorStop(1, rgba(hex(p.halo), 0)); g.fillStyle = gr; g.beginPath(); g.moveTo(-4, 0); g.lineTo(-16, -m); g.lineTo(16, -m); g.lineTo(4, 0); g.closePath(); g.fill(); } g.restore(); }
     const gr = g.createRadialGradient(m, m, p.r * 0.6, m, m, m);
@@ -1449,12 +1449,12 @@
     }
     const [sx, sy] = sunPos(st);
     // a wide glow along the horizon under the sun (strongest at sunset and dawn)
-    ctx.globalAlpha = 1 - t; ctx.drawImage(WORLD.glow[a.i], sx - 380, WATER - 210, 760, 230);
-    if (t > 0.004) { ctx.globalAlpha = t; ctx.drawImage(WORLD.glow[b.i], sx - 380, WATER - 210, 760, 230); }
+    if (a.i) { ctx.globalAlpha = 1 - t; ctx.drawImage(WORLD.glow[a.i], sx - 380, WATER - 210, 760, 230); }
+    if (b.i && t > 0.004) { ctx.globalAlpha = t; ctx.drawImage(WORLD.glow[b.i], sx - 380, WATER - 210, 760, 230); }
     ctx.globalAlpha = 1;
     if (st.sun > 0.02 && sy < WATER + 40) {
-      ctx.globalAlpha = Math.min(1, st.sun * 1.4); ctx.drawImage(WORLD.sun[a.i], sx - 150, sy - 150, 300, 300);
-      if (t > 0.004) { ctx.globalAlpha = Math.min(1, st.sun * 1.4) * t; ctx.drawImage(WORLD.sun[b.i], sx - 150, sy - 150, 300, 300); }
+      ctx.globalAlpha = Math.min(1, st.sun * 1.4); ctx.drawImage(WORLD.sun[a.i], sx - 120, sy - 120, 240, 240);
+      if (t > 0.004) { ctx.globalAlpha = Math.min(1, st.sun * 1.4) * t; ctx.drawImage(WORLD.sun[b.i], sx - 120, sy - 120, 240, 240); }
       ctx.globalAlpha = 1;
     }
     if (st.stars > 0.3) { ctx.globalAlpha = clamp((st.stars - 0.3) / 0.5, 0, 1); ctx.drawImage(WORLD.moon, 72 - 85, 84 - 85, 170, 170); ctx.globalAlpha = 1; }
