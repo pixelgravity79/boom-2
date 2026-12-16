@@ -1426,7 +1426,7 @@
       if (up) { hud.score.classList.remove('pop'); void hud.score.offsetWidth; hud.score.classList.add('pop'); }
       const g = hudGoal || hudTarget();
       hud.pillNum.textContent = s.score + '/' + g.goal;
-      hud.pillBar.style.width = Math.min(100, (s.score / g.goal) * 100) + '%';
+      hud.pillBar.style.transform = 'translateX(' + (Math.min(100, (s.score / g.goal) * 100) - 100) + '%)'; // slides (compositor), never re-lays out
     }
     if (s.perfectStreak !== hudStreak) {
       hudStreak = s.perfectStreak;
@@ -1443,11 +1443,39 @@
     }
   }
 
+  // ---------------------------------------------------------------- screen transitions (visual only)
+  // A screen that leaves is hidden at once, so game state, input and tests see the next screen straight away.
+  // A decorative copy of it (no ids, inert, ignores every tap) plays the exit animation on top, then removes itself.
+  const calmMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calm = () => !!(save.settings.reducedMotion || (calmMQ && calmMQ.matches));
+  function outro(el, kind, ms) {
+    if (!el || el.hidden || calm()) return null;
+    const g = el.cloneNode(true);
+    g.removeAttribute('id');
+    for (const n of g.querySelectorAll('[id]')) n.removeAttribute('id');
+    g.classList.add('ghost', 'ghost-' + kind);
+    g.setAttribute('aria-hidden', 'true'); g.inert = true;
+    // whatever was mid-wobble or mid-spin starts its exit exactly where it was
+    const from = el.querySelectorAll('.logo-a,.logo-b,.rays'), to = g.querySelectorAll('.logo-a,.logo-b,.rays');
+    for (let i = 0; i < from.length; i++) to[i].style.transform = getComputedStyle(from[i]).transform;
+    el.after(g);
+    const sb = el.querySelector('.sheet-body');
+    if (sb && sb.scrollTop) g.querySelector('.sheet-body').scrollTop = sb.scrollTop;
+    setTimeout(() => g.remove(), ms || 650);
+    return g;
+  }
+  const logoDefs = document.querySelector('.defs');
+
   // ---------------------------------------------------------------- screens
   const screens = { title: $('title'), ready: $('ready'), over: $('over'), pause: $('pause'), hud: $('hud'), countdown: $('countdown'), watch: $('watch') };
   function show(name) {
+    const hudOn = name === 'play' || name === 'ready' || name === 'pause' || name === 'countdown' || name === 'dying' || name === 'watch';
+    for (const k of ['title', 'ready', 'over', 'pause', 'watch']) if (k !== name) outro(screens[k], k === 'pause' ? 'dim' : k);
+    if (!hudOn) outro(screens.hud, 'hud', 400);
     for (const k of ['title', 'ready', 'over', 'pause', 'watch']) screens[k].hidden = k !== name;
-    screens.hud.hidden = !(name === 'play' || name === 'ready' || name === 'pause' || name === 'countdown' || name === 'dying' || name === 'watch');
+    screens.hud.hidden = !hudOn;
+    // the logo's light sweep only runs while the title is showing
+    if (logoDefs && logoDefs.pauseAnimations) { if (name === 'title') logoDefs.unpauseAnimations(); else logoDefs.pauseAnimations(); }
     screens.hud.classList.toggle('watching', name === 'watch'); // spectating: no unlock pill, bank or shield of your own
     if (name === 'ready') { screens.hud.hidden = false; }
     // the corner button pauses in flight, goes back to the menu before takeoff, and hides during countdowns
@@ -1475,24 +1503,30 @@
     $('titleMallows').textContent = P.wallet(save);
     $('titleFlights').textContent = save.stats.runs;
     const nxt = P.nextUnlock(save), shopNext = P.SHOP_CHARS.find((c) => !save.unlocked.includes(c.id)), secretNext = P.SECRET_CHARS.find((c) => !save.unlocked.includes(c.id));
-    const face = $('teaser').querySelector('.teaser-face');
+    const teaser = $('teaser'), face = teaser.querySelector('.teaser-face');
+    let look = 'done', pct = 100; // how the teaser dresses: a locked ink silhouette, a shop flier, the secret, or all done
     if (nxt) {
       $('teaserImg').src = spriteURL(nxt.sprite); face.classList.remove('open');
       $('teaserName').textContent = 'Next: ' + (save.best >= nxt.unlockAt - 10 ? nxt.name : '???');
       $('teaserReq').textContent = 'Score ' + nxt.unlockAt + ' in one flight';
+      look = 'locked'; pct = (save.best / nxt.unlockAt) * 100;
     } else if (shopNext) {
       $('teaserImg').src = spriteURL(shopNext.sprite); face.classList.add('open');
       $('teaserName').textContent = 'Shop: ' + shopNext.name;
       $('teaserReq').textContent = P.wallet(save) >= shopNext.cost ? 'You can buy this now!' : 'Costs ' + shopNext.cost + ' marshmallows';
+      look = 'shop'; pct = (P.wallet(save) / shopNext.cost) * 100;
     } else if (secretNext) {
-      $('teaserImg').src = QMARK; face.classList.add('open');
+      $('teaserImg').src = QMARK; face.classList.remove('open');
       $('teaserName').textContent = 'Secret flier: ???';
       $('teaserReq').textContent = 'Earn every badge (' + P.earnedCount(save) + '/' + P.ACHIEVEMENTS.length + ')';
+      look = 'secret locked'; pct = (P.earnedCount(save) / P.ACHIEVEMENTS.length) * 100;
     } else {
       $('teaserImg').src = spriteURL('char5'); face.classList.add('open');
       $('teaserName').textContent = 'All fliers unlocked!';
       $('teaserReq').textContent = 'Legend status: confirmed';
     }
+    teaser.className = 'teaser ' + look;
+    $('teaserBar').style.transform = 'translateX(' + (clamp(pct, 0, 100) - 100) + '%)';
     $('charsDot').hidden = sessionNew.chars.size === 0;
     $('badgesDot').hidden = sessionNew.badges === 0;
     $('playBtn').classList.toggle('breathe', !save.settings.reducedMotion);
@@ -1691,14 +1725,15 @@
     const medal = $('medal'), tiers = [[200, 'm-legend', 'Legend'], [100, 'm-plat', 'Platinum'], [50, 'm-gold', 'Gold'], [25, 'm-silver', 'Silver'], [10, 'm-bronze', 'Bronze']];
     const tier = tiers.find(([n]) => run.score >= n);
     medal.className = 'medal' + (tier ? ' ' + tier[1] : '');
-    medal.firstElementChild.textContent = tier ? tier[2] : 'No medal yet';
+    medal.querySelector('.medal-label').textContent = tier ? tier[2] : 'No medal yet';
+    countUp(run.score, isNew);
     const secs = Math.round(run.ticks / 60), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
-    const stats = [mm + ':' + ss + ' airtime'];
-    if (run.perfects) stats.push(run.perfects + ' perfect');
+    const stats = ['<i class="si si-time"></i>' + mm + ':' + ss + ' airtime'];
+    if (run.perfects) stats.push('<i class="si si-target"></i>' + run.perfects + ' perfect');
     const bank = P.wallet(save), forSale = P.SHOP_CHARS.filter((c) => !save.unlocked.includes(c.id));
     if (run.mallows || forSale.length) stats.push('<i class="mi"></i>' + (run.mallows ? '+' + run.mallows + ' \u00b7 ' : '') + bank + ' banked');
-    if (run.nearMisses) stats.push(run.nearMisses + (run.nearMisses === 1 ? ' close shave' : ' close shaves'));
-    if (run.shieldSaves) stats.push('saved by a bubble');
+    if (run.nearMisses) stats.push('<i class="si si-wind"></i>' + run.nearMisses + (run.nearMisses === 1 ? ' close shave' : ' close shaves'));
+    if (run.shieldSaves) stats.push('<i class="si si-bubble"></i>saved by a bubble');
     $('overStats').innerHTML = stats.map((t) => '<span>' + t + '</span>').join('');
     const ob = $('overBadges');
     ob.hidden = !info.achievements.length;
@@ -1739,6 +1774,25 @@
       overAnchor.y = botY - 39 * overAnchor.scale;
     });
     if (save.pendingReveal.length) setTimeout(() => { if (mode === 'over') runReveals(); }, 700);
+  }
+  // The game-over score counts up from 0 while the panel springs in. #overScore / #overBest already hold the real
+  // numbers (read by screen readers and tests); the counting digits beside them are decoration.
+  let countRAF = 0;
+  function countUp(to, isNew) {
+    const box = $('over'), sEl = box.querySelector('.os-score .os-n'), bEl = box.querySelector('.os-best .os-n'), best = $('overBest').textContent, nb = $('newBest');
+    cancelAnimationFrame(countRAF);
+    sEl.parentNode.classList.remove('hot'); sEl.classList.remove('tick'); nb.classList.remove('go');
+    const land = () => { sEl.textContent = to; bEl.textContent = best; sEl.parentNode.classList.toggle('hot', isNew); nb.classList.add('go'); if (to > 0) sEl.classList.add('tick'); };
+    if (calm() || to <= 1) { land(); return; }
+    sEl.textContent = '0'; bEl.textContent = isNew ? '0' : best;
+    const t0 = now() + 260, dur = Math.min(720, 320 + to * 7);
+    const step = () => {
+      if (mode !== 'over') { land(); return; }
+      const k = clamp((now() - t0) / dur, 0, 1), v = String(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (sEl.textContent !== v) { sEl.textContent = v; if (isNew) bEl.textContent = v; }
+      if (k < 1) countRAF = requestAnimationFrame(step); else land();
+    };
+    countRAF = requestAnimationFrame(step);
   }
 
   // ---------------------------------------------------------------- update + render
@@ -2374,8 +2428,8 @@
     const el = screens.countdown; el.hidden = false;
     const tick = () => {
       if (mode !== 'countdown') { el.hidden = true; return; }
-      if (n === 0) { el.hidden = true; Sound.tick(true); acc = 0; then(); return; }
-      el.textContent = n; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); Sound.tick(false);
+      if (n === 0) { el.textContent = 'Go!'; el.dataset.n = 0; outro(el, 'go', 600); el.hidden = true; Sound.tick(true); acc = 0; then(); return; }
+      el.textContent = n; el.dataset.n = n; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); Sound.tick(false);
       n--; setTimeout(tick, 560);
     };
     tick();
@@ -2444,7 +2498,7 @@
     toastBusy = true;
     $('toasts').classList.toggle('bottom', mode === 'play' || mode === 'dying' || mode === 'countdown');
     $('toasts').classList.toggle('mid', mode === 'ready' || mode === 'watch');
-    const el = document.createElement('div'); el.className = 'toast' + (t.cls ? ' ' + t.cls : '');
+    const el = document.createElement('div'); el.className = 'toast' + (t.cls ? ' ' + t.cls : '') + (t.small === 'Badge earned' || t.small === 'Perk unlocked' ? ' badge' : '');
     const i = document.createElement('i'); i.textContent = t.icon || '⭐';
     const sp = document.createElement('span'); const sm = document.createElement('small'); sm.textContent = t.small; const b = document.createElement('b'); b.textContent = t.big;
     sp.append(sm, b); el.append(i, sp); $('toasts').append(el);
@@ -2454,10 +2508,10 @@
 
   // ---------------------------------------------------------------- unlock ceremony
   function cardHTML(ch, o = {}) {
-    const n = P.CHARACTERS.indexOf(ch) + 1, r = ch.rarity || 1, stars = '★'.repeat(r) + '☆'.repeat(5 - r), tot = String(P.CHARACTERS.length).padStart(2, '0');
+    const n = P.CHARACTERS.indexOf(ch) + 1, r = ch.rarity || 1, stars = '<b>' + '★'.repeat(r) + '</b>' + '☆'.repeat(5 - r), tot = String(P.CHARACTERS.length).padStart(2, '0');
     const lock = '<span class="tc-lock"><svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1.5v11h-13V10H7zm2.5 0h5V8a2.5 2.5 0 0 0-5 0v2z"/></svg></span>';
-    const hide = o.locked && ch.secret;
-    return '<div class="tcard' + (o.locked ? ' locked' : '') + (hide ? ' secret' : '') + (ch.legendary || (ch.secret && !o.locked) ? ' legend' : '') + (o.mystery ? ' mystery' : '') + (o.selected ? ' selected' : '') + '" style="--cc:' + ch.color + '">' +
+    const hide = o.locked && ch.secret, legend = ch.legendary || (ch.secret && !o.locked), holo = !legend && r >= 3 && !o.locked && !o.mystery; // rare cards get a holo foil
+    return '<div class="tcard' + (o.locked ? ' locked' : '') + (hide ? ' secret' : '') + (legend ? ' legend' : '') + (holo ? ' holo' : '') + (o.mystery ? ' mystery' : '') + (o.selected ? ' selected' : '') + '" style="--cc:' + ch.color + '">' +
       '<span class="tc-stars">' + stars + '</span><span class="tc-no">' + String(n).padStart(2, '0') + '/' + tot + '</span>' +
       (hide ? '<span class="tc-q">?</span>' : '<img src="' + spriteURL(ch.sprite) + '" alt="">') + (o.locked && !hide ? lock : '') + (o.selected ? '<span class="tc-sel">Flying</span>' : '') +
       (o.price ? '<span class="tc-price"><i class="mi"></i>' + ch.cost + '</span>' : '') +
@@ -2491,7 +2545,8 @@
       if (phase !== 'charge') return;
       phase = 'shown'; clearTimeout(timer); Sound.stopRoll();
       const wrap = $('revealCard');
-      wrap.innerHTML = cardHTML(cur, {});
+      // the card flips over in a flash of light: a white burst, a ring, a glint across the face, then sparkles that stay
+      wrap.innerHTML = cardHTML(cur, {}) + (calm() ? '' : '<i class="rv-flash"></i><i class="rv-ring"></i><i class="rv-glint"></i>' + '<b class="rv-sp"></b>'.repeat(6));
       wrap.className = 'tcard-wrap burst';
       el.classList.add('lit');
       Sound.fanfare(true); haptic([30, 50, 30, 50, 80]);
@@ -2510,6 +2565,7 @@
       persist();
     }
     function close() {
+      outro(el, 'reveal', 450);
       el.hidden = true; phase = 'idle'; Sound.stopRoll();
       const cb = back; back = null; if (cb) cb();
     }
@@ -2532,11 +2588,13 @@
   }
 
   // ---------------------------------------------------------------- sheets
-  let sheetKind = null;
+  let sheetKind = null, sheetOpening = 0;
   function openSheet(kind) {
     sheetKind = kind;
-    const body = $('sheetBody');
+    const body = $('sheetBody'), sh = $('sheet');
     $('sheet').classList.toggle('tall', kind !== 'chars');
+    sh.dataset.kind = kind; // header icon
+    if (sh.hidden) { sh.classList.add('opening'); clearTimeout(sheetOpening); sheetOpening = setTimeout(() => sh.classList.remove('opening'), 1000); } // contents rise in once, on the way up
     if (kind === 'chars') { $('sheetTitle').textContent = 'Fliers'; body.innerHTML = charsHTML(); sessionNew.chars.clear(); }
     else if (kind === 'race') { $('sheetTitle').textContent = 'Race friends'; body.innerHTML = Race.html(); }
     else if (kind === 'badges') { $('sheetTitle').textContent = 'Merit badges'; body.innerHTML = badgesHTML(); sessionNew.badges = 0; }
@@ -2546,9 +2604,10 @@
     if (kind === 'race') { Race.render(); Updates.check(15000); }
     if (mode === 'title') refreshTitle();
   }
-  function closeSheet() { $('sheet').hidden = true; sheetKind = null; if (mode === 'title') refreshTitle(); }
+  function closeSheet() { outro($('sheet'), 'sheet', 450); $('sheet').hidden = true; $('sheet').classList.remove('opening'); sheetKind = null; if (mode === 'title') refreshTitle(); }
   $('sheetClose').addEventListener('click', () => { Sound.click(); closeSheet(); });
   $('sheet').addEventListener('pointerdown', (e) => { if (e.target === $('sheet')) closeSheet(); });
+  $('sheet').addEventListener('pointerdown', () => $('sheet').classList.remove('opening'), true); // touching it settles the intro
 
   function slotHTML(ch) {
     const owned = save.unlocked.includes(ch.id), isSel = ch.id === save.selected, shop = P.isShop(ch);
@@ -2810,7 +2869,7 @@
       };
     }
   }
-  $('shareClose').addEventListener('click', () => { Sound.click(); $('share').hidden = true; });
+  $('shareClose').addEventListener('click', () => { Sound.click(); outro($('share'), 'dim'); $('share').hidden = true; });
 
   function onSaveReplaced() {
     char = char0(); buildSprites();
