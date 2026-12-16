@@ -52,13 +52,15 @@ Unlocks are saved the instant the score is reached (a crash a frame later can't 
 - The two versions can't race each other, and each keeps its own save. Their codes differ so each can spot the other's: claude.ai makes 4-digit codes (`camp-4821`), the public site 5-digit ones (`camp-48213`). Typing the other version's code explains where that room lives instead of opening an empty room.
 - **Staying on the same version:** browsers may keep GitHub Pages files for about 10 minutes, and an open tab keeps whatever it loaded. `build.js` stamps a build id into `index.html` (a `ff-build` meta tag and `?v=` on its own CSS/JS) and writes it to `version.json`. The public page compares the two: right after opening it switches itself to the new version (once per version, so it never loops), later it shows **New version ready! Tap to update** on the title screen and an **Update** banner on the Race screen. Race presence carries a protocol version, so a player on an older game shows up as "old version: reload".
 
-**World:** parallax mountains, lake, camp cabin and pine forest; the day turns to sunset, night (stars, moon, fireflies, shooting stars, a marshmallow-stealing UFO) and dawn as you fly; hot-air balloons and geese by day. The title screen matches your real clock.
+**World:** a storybook summer camp in layers: snowy far mountains, a nearer range with forested slopes, rolling hills, a lake that mirrors them, and the camp on the shore (a log cabin with a smoking chimney, a waving camp flag, tents, a campfire, birches, a canoe and a little CAMP sign), then bushes, flowers, a split-rail fence and tufted grass over layered dirt. The day turns to sunset, night (Milky Way, twinkling stars, a moon with its path on the water, fireflies, the campfire glowing, lit cabin windows, shooting stars, a marshmallow-stealing UFO) and dawn as you fly; by day pollen drifts, a duck family paddles along the far shore, a fish jumps now and then, and hot-air balloons and geese pass. The title screen matches your real clock.
 
-**Extras:** 22 merit badges · Big Head Mode and Party Mode perks (earned with badges) · **Daily Flight**: the same course for everyone each day, racing a ghost of your best attempt · shareable flight card · poke your flier on the title screen (it has opinions; leave it alone and it falls asleep) · character-specific game-over quips · synthesized sound effects and a camp chiptune that speeds up with you · haptics where supported · reduced-motion setting · auto-pause when you switch apps · portrait-only prompt on phones turned sideways.
+How the light works: each background strip is painted once per time of day from the same seeded shapes, with its colours graded by distance (far things fade into that time's air colour) and by that time's light (sunlit edges take the warm or moonlit key light, everything else the ambient light), so a change of light is a cross-fade between finished pictures rather than a tint over everything. Far strips are painted at lower resolution and carry their own reflection in the lake, which moves with them.
+
+**Extras:** 22 merit badges · Big Head Mode and Party Mode perks (earned with badges) · **Daily Flight**: the same course for everyone each day, racing a ghost of your best attempt · shareable flight card (a 1080×1350 postcard of the camp in the light the flight ended in, with the score on a sticker) · poke your flier on the title screen (it has opinions; leave it alone and it falls asleep) · character-specific game-over quips · synthesized sound effects and a camp chiptune that speeds up with you · haptics where supported · reduced-motion setting · auto-pause when you switch apps · portrait-only prompt on phones turned sideways.
 
 **Saving:** everything (best scores, per-flier bests, unlocks, badges, stats, settings, daily ghost) is saved in `localStorage`, with versioned save data that repairs itself if corrupted. Best scores from the original game (`flappy-lab-Camp Guy` / `flappy-lab-Couch Guy`) carry over automatically. When hosted on claude.ai, a private per-player copy is also kept in the page's database and merged back if browser storage is cleared.
 
-**Performance:** pre-rendered parallax layers and sprites, pooled particles, no per-frame `shadowBlur`/filters, a CSS vignette, capped canvas resolution, and automatic quality reduction if a device can't hold 60 fps (toggle **Show FPS** in Settings, or add `#fps` to the URL).
+**Performance:** pre-rendered parallax layers (cropped to their content, far ones at reduced resolution; rebuilt only once a resize settles) and sprites, pooled particles, no per-frame `shadowBlur`/filters, a CSS vignette, capped canvas resolution, and automatic quality reduction if a device can't hold 60 fps (toggle **Show FPS** in Settings, or add `#fps` to the URL).
 
 ## Files
 
@@ -98,6 +100,7 @@ FlappyLab.runPilot(3600)        // lookahead test pilot on a headless run
 FlappyLab.autopilot(true)       // let the pilot fly the live game
 FlappyLab.timeScale(8)          // fast-forward the live game
 FlappyLab.live(); FlappyLab.save(); FlappyLab.perf(); FlappyLab.bench()
+FlappyLab.scene({ dist: 1400, tod: 1 })   // art checks: jump the background (tod 0 day, 1 sunset, 2 night, 3 dawn)
 ```
 
 `engine.js` also loads in Node: `const E = require('./engine'); const s = E.create(42); E.step(s, true);`
