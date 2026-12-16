@@ -58,7 +58,7 @@ function build() {
 
   // content-only variant: keep title, meta tags the host understands, font links and everything in <body>
   const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
-  const keepHead = head.split('\n').filter((l) => /<title>|claude:viewport|fonts\.g|<link rel="preconnect"|<style>/.test(l) || false);
+  const keepHead = head.split('\n').filter((l) => /<title>|claude:viewport|claude:search|fonts\.g|<link rel="preconnect"|<style>/.test(l) || false);
   const style = head.match(/<style>[\s\S]*?<\/style>/)[0];
   const body = html.match(/<body>([\s\S]*)<\/body>/)[1];
   let artifact = keepHead.filter((l) => !/<style>/.test(l)).join('\n') + '\n' + style + '\n' + body.trim() + '\n';
