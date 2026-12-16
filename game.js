@@ -719,8 +719,6 @@
 
   // ---------------------------------------------------------------- pre-rendered layers
   const L = {};
-  let lrSeed = 1;
-  const lr = () => ((lrSeed = (lrSeed * 16807) % 2147483647) / 2147483647);
   function layerCanvas(wWorld, hWorld) {
     const s = view.k * view.dpr, c = mk(wWorld * s, hWorld * s), g = c.getContext('2d');
     g.scale(s, s); return [c, g];
@@ -1176,21 +1174,6 @@
       const gr = g.createRadialGradient(20, 20, 0, 20, 20, 20); gr.addColorStop(0, '#fffbd0'); gr.addColorStop(0.25, '#e8ff7a99'); gr.addColorStop(1, '#e8ff7a00');
       g.fillStyle = gr; g.fillRect(0, 0, 40, 40); L.glow = c;
     }
-    {
-      const [c, g] = layerCanvas(C.width, view.Hv * 0.7);
-      lrSeed = 11;
-      for (let i = 0; i < 110; i++) { const x = lr() * C.width, y = lr() * view.Hv * 0.7, r = lr() < 0.15 ? 1.6 : 0.9; g.fillStyle = lr() < 0.2 ? '#ffe9a8' : '#ffffff'; g.globalAlpha = 0.5 + lr() * 0.5; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
-      L.stars = c;
-    }
-    // pipe gradients (in pipe-local x)
-    L.pipes = {};
-    const pg = (stops) => { const gr = ctx.createLinearGradient(0, 0, C.pipeWidth, 0); stops.forEach(([o, col]) => gr.addColorStop(o, col)); return gr; };
-    const cg = (stops) => { const gr = ctx.createLinearGradient(-6, 0, C.pipeWidth + 6, 0); stops.forEach(([o, col]) => gr.addColorStop(o, col)); return gr; };
-    const theme = (a, b, c2, d) => ({ body: pg([[0, a], [0.18, c2], [0.32, d], [0.6, b], [1, a]]), cap: cg([[0, a], [0.16, c2], [0.3, d], [0.62, b], [1, a]]), edge: a, light: d });
-    L.pipes.static = theme('#1f6b2e', '#43a447', '#6fd36a', '#b8f59a');
-    L.pipes.bob = theme('#155e75', '#2aa3c7', '#5fd3ef', '#bff4ff');
-    L.pipes.chomp = theme('#5b1f78', '#8e3fbf', '#b46be0', '#e7c2ff');
-    L.pipes.gold = theme('#9a6400', '#e0a400', '#ffd23f', '#fff3b0');
   }
 
   // ---------------------------------------------------------------- character sprites
@@ -3309,19 +3292,6 @@
   // ---------------------------------------------------------------- share card
   // A 1080x1350 postcard of the flight: the same camp world, painted at print resolution in the light the flight
   // ended in, the flier flying over it with crisp wings, and the score on a sticker.
-  function cardWing(g) {   // fallback wing art in its 40x30 box (the game's wing painter is used when there is one)
-    g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(3, 20); g.bezierCurveTo(8, 2, 28, 0, 38, 6); g.bezierCurveTo(34, 9, 36, 12, 31, 13); g.bezierCurveTo(33, 16, 30, 19, 25, 19); g.bezierCurveTo(26, 23, 20, 25, 15, 24); g.bezierCurveTo(11, 28, 5, 27, 3, 20); g.closePath();
-    g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2.6; g.strokeStyle = INK; g.stroke();
-    g.strokeStyle = '#b9c7ea'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(10, 17); g.quadraticCurveTo(20, 12, 31, 13); g.moveTo(9, 21); g.quadraticCurveTo(16, 19, 25, 19); g.stroke();
-  }
-  function cardCrown(g) {
-    g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(4, 25); g.lineTo(2, 7); g.lineTo(12, 15); g.lineTo(20, 2); g.lineTo(28, 15); g.lineTo(38, 7); g.lineTo(36, 25); g.closePath();
-    const gr = g.createLinearGradient(0, 0, 0, 28); gr.addColorStop(0, '#fff3a0'); gr.addColorStop(1, '#e0a000');
-    g.fillStyle = gr; g.fill(); g.lineWidth = 2.4; g.strokeStyle = INK; g.stroke();
-    [[20, 17, '#ff4b6e'], [10, 20, '#3fb4ff'], [30, 20, '#2ed3a0']].forEach(([x, y, col]) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, 2.6, 0, TAU); g.fill(); });
-  }
   async function makeCard() {
     const run = lastRun; if (!run) return null;
     const W = 1080, H = 1350, c = mk(W, H), g = c.getContext('2d');
@@ -3386,10 +3356,9 @@
     if (im) {
       g.save(); g.translate(fx0, fy0); g.rotate(-0.06); g.scale(k, k);
       g.fillStyle = 'rgba(29,20,66,0.18)'; g.beginPath(); g.ellipse(4, SPR * 0.62, SPR * 0.34, SPR * 0.07, 0, 0, TAU); g.fill();
-      const paintW = typeof paintWing === 'function' ? paintWing : cardWing, paintC = typeof paintCrown === 'function' ? paintCrown : cardCrown;
-      for (const side of [-1, 1]) { g.save(); g.scale(side, 1); g.translate(SPR * 0.3, SPR * 0.02); g.rotate(-0.5); g.translate(-2, -30 * 0.72); paintW(g); g.restore(); }
+      for (const side of [-1, 1]) { g.save(); g.scale(side, 1); g.translate(SPR * 0.3, SPR * 0.02); g.rotate(-0.5); g.translate(-2, -30 * 0.72); paintWing(g); g.restore(); }
       g.imageSmoothingQuality = 'high'; g.drawImage(im, -SPR / 2, -SPR / 2, SPR, SPR);
-      if (ch.legendary) { g.save(); g.translate(-20, -SPR * 0.5 - 28 * 0.55); paintC(g); g.restore(); }
+      if (ch.legendary) { g.save(); g.translate(-20, -SPR * 0.5 - 28 * 0.55); paintCrown(g); g.restore(); }
       g.restore();
     }
     const label = (txt, x, y, size, fill, lw, maxW) => { g.font = size + 'px "Lilita One","Arial Rounded MT Bold",sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = lw || size * 0.2; g.strokeStyle = INK; g.strokeText(txt, x, y, maxW); g.fillStyle = fill; g.fillText(txt, x, y, maxW); };
