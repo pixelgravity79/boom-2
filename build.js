@@ -13,10 +13,10 @@ const crypto = require('crypto');
 const root = __dirname;
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const scriptSafe = (js) => js.replace(/<\/script/gi, '<\\/script');
-const OWN = ['style.css', 'engine.js', 'progress.js', 'game.js'];
+const OWN = ['style.css', 'engine.js', 'progress.js', 'netplay.js', 'game.js'];
 
 // the page with its stamps taken out, so stamping never changes the id
-const unstamp = (html) => html.replace(/((?:href|src)="(?:style\.css|engine\.js|progress\.js|game\.js))\?v=[0-9a-f]*"/g, '$1"').replace(/<meta name="ff-build" content="[^"]*">/, '<meta name="ff-build" content="">');
+const unstamp = (html) => html.replace(/((?:href|src)="(?:style\.css|engine\.js|progress\.js|netplay\.js|game\.js))\?v=[0-9a-f]*"/g, '$1"').replace(/<meta name="ff-build" content="[^"]*">/, '<meta name="ff-build" content="">');
 function buildId() {
   const h = crypto.createHash('sha256');
   h.update(unstamp(read('index.html')));
@@ -25,7 +25,7 @@ function buildId() {
   return h.digest('hex').slice(0, 10);
 }
 function stamp(html, id) {
-  const out = unstamp(html).replace(/((?:href|src)="(?:style\.css|engine\.js|progress\.js|game\.js))"/g, '$1?v=' + id + '"').replace('<meta name="ff-build" content="">', '<meta name="ff-build" content="' + id + '">');
+  const out = unstamp(html).replace(/((?:href|src)="(?:style\.css|engine\.js|progress\.js|netplay\.js|game\.js))"/g, '$1?v=' + id + '"').replace('<meta name="ff-build" content="">', '<meta name="ff-build" content="' + id + '">');
   if (!out.includes('<meta name="ff-build" content="' + id + '">')) throw new Error('index.html needs <meta name="ff-build" content="">');
   if ((out.match(/\?v=/g) || []).length !== OWN.length) throw new Error('expected a ?v= stamp on each of ' + OWN.join(', '));
   return out;
@@ -50,7 +50,7 @@ function build() {
   // the single file carries its tab icon inline; home-screen icons and the manifest stay with the hosted copy
   html = html.replace(/<link rel="icon" href="icons\/icon\.ico"([^>]*)>/, (_, rest) => '<link rel="icon" href="data:image/x-icon;base64,' + fs.readFileSync(path.join(root, 'icons/icon.ico')).toString('base64') + '"' + rest + '>')
     .replace(/<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*href="(?:icons\/|manifest)[^>]*>\n/g, '');
-  if (/<!--INLINE|src="(engine|progress|game)\.js[?"]|href="style\.css[?"]|href="(icons\/|manifest)/.test(html)) throw new Error('something was not inlined');
+  if (/<!--INLINE|src="(engine|progress|netplay|game)\.js[?"]|href="style\.css[?"]|href="(icons\/|manifest)/.test(html)) throw new Error('something was not inlined');
 
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dist/index.html'), html);

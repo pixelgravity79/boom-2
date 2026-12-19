@@ -443,7 +443,7 @@ test('the public page is stamped with the current build (run node build.js befor
   assert.match(id, /^[0-9a-f]{10}$/);
   assert.equal(JSON.parse(fs.readFileSync(__dirname + '/version.json', 'utf8')).build, id, 'version.json is out of date');
   assert.ok(html.includes('<meta name="ff-build" content="' + id + '">'), 'index.html build meta is out of date');
-  for (const f of ['style.css', 'engine.js', 'progress.js', 'game.js']) assert.ok(html.includes(f + '?v=' + id + '"'), f + ' link is not stamped');
+  for (const f of ['style.css', 'engine.js', 'progress.js', 'netplay.js', 'game.js']) assert.ok(html.includes(f + '?v=' + id + '"'), f + ' link is not stamped');
   // stamping is stable: the stamps themselves never change the id
   assert.equal(B.stamp(B.stamp(html, 'abc'), id), html);
 });

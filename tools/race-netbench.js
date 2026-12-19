@@ -16,6 +16,7 @@
  *                                  [--proto auto|2] [--net bad|good|none] [--seed N] [--json FILE]
  *   --root DIR   game folder to test (default: this repo); point it at an export of an older commit to compare
  *   --proto 2    make the bots speak the old protocol even if the game has FlappyNet (old peers in a new game)
+ *   --opt JSON   options passed to every FlappyNet.replay (tuning: {"pct":0.9,"lead":1.5,"extrap":42})
  */
 const http = require('http');
 const fs = require('fs');
@@ -26,7 +27,7 @@ const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf('--' + name); return i >= 0 && i + 1 < args.length ? args[i + 1] : d; };
 const ROOT = path.resolve(opt('root', path.join(__dirname, '..')));
 const SECS = +opt('secs', 25), BOTS = +opt('bots', 3), VIEW = opt('view', 'both'), PROTO = opt('proto', 'auto'), NET = opt('net', 'bad');
-const SEED = +opt('seed', 7), JSON_OUT = opt('json', '');
+const SEED = +opt('seed', 7), JSON_OUT = opt('json', ''), NET_OPT = JSON.parse(opt('opt', '{}'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 function serve() {
@@ -43,7 +44,13 @@ function serve() {
 function benchInit(cfg) {
   const STEP = 1000 / 60;
   const rng = (seed) => { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
-  const B = window.__bench = { cfg, bots: [], probe: [], cost: [], frameT: [], measuring: false, switches: [], net: { sent: 0, dropped: 0, delivered: 0, fires: 0, bytes: 0, maxBytes: 0 } };
+  const B = window.__bench = { cfg, bots: [], probe: [], cost: [], frameT: [], measuring: false, switches: [], net: { sent: 0, dropped: 0, delivered: 0, fires: 0, bytes: 0, maxBytes: 0, latSum: 0 } };
+  if (cfg.netOpt && Object.keys(cfg.netOpt).length) {
+    document.addEventListener('DOMContentLoaded', () => { // tuning: options for every replay the game makes
+      const N = window.FlappyNet; if (!N) return;
+      const orig = N.replay; N.replay = (seed, o) => orig(seed, Object.assign({}, cfg.netOpt, o));
+    });
+  }
   const NETS = {
     bad: { lat0: 60, lat1: 300, jitter: 80, drop: 0.05, burst: 0.015, freezeEvery: [8000, 14000], freezeMs: 800 },
     good: { lat0: 40, lat1: 80, jitter: 15, drop: 0, burst: 0, freezeEvery: null, freezeMs: 0 },
@@ -108,13 +115,13 @@ function benchInit(cfg) {
     if (r() < NP.burst) L.holdUntil = t + 150 + r() * 250;
     if (t < L.holdUntil) at = Math.max(at, L.holdUntil);
     at = Math.max(at, L.last); L.last = at; // one connection: in order
-    queue.push({ at, bot, body });
+    queue.push({ at, bot, body, t });
   }
   setInterval(() => {
     const t = performance.now();
     for (let i = 0; i < queue.length; i++) {
       const m = queue[i]; if (m.at > t) continue;
-      queue.splice(i--, 1); B.net.delivered++;
+      queue.splice(i--, 1); B.net.delivered++; B.net.latSum += t - m.t;
       const st = rooms.get(m.bot.room); if (!st) continue;
       st.others.set(m.bot.peer, { presence: JSON.parse(m.body), at: Date.now() }); st.fire();
     }
@@ -234,14 +241,14 @@ function analyse(data, kinds, label) {
   };
   if (kinds.includes(2)) Object.assign(out, { camStallPct: r2((camStalls / Math.max(1, camN)) * 100), camJumps, camErrMean: r2(mean(camJ)) });
   const sent = bots.reduce((a, b) => a + b.sent, 0), bytes = bots.reduce((a, b) => a + b.bytes, 0), up = Math.max(1, data.botSecs);
-  Object.assign(out, { proto: data.proto, sendsPerSecPerBot: r2(sent / bots.length / up), bytesPerSecPerBot: Math.round(bytes / bots.length / up), maxMsgBytes: data.net.maxBytes, delivered: data.net.delivered, dropped: data.net.dropped, replay: data.replay || null });
+  Object.assign(out, { netLatencyMean: Math.round(data.net.latSum / Math.max(1, data.net.delivered)), lagOverNetwork: Math.round(mean(lag) - data.net.latSum / Math.max(1, data.net.delivered)), proto: data.proto, sendsPerSecPerBot: r2(sent / bots.length / up), bytesPerSecPerBot: Math.round(bytes / bots.length / up), maxMsgBytes: data.net.maxBytes, delivered: data.net.delivered, dropped: data.net.dropped, replay: data.replay || null });
   return out;
 }
 
 // ------------------------------------------------------------------ scenarios
 async function scenario(browser, url, view) {
   const ctx = await browser.newContext(devices['iPhone 13']);
-  await ctx.addInitScript(benchInit, { seed: SEED, net: NET });
+  await ctx.addInitScript(benchInit, { seed: SEED, net: NET, netOpt: NET_OPT });
   await ctx.addInitScript(() => { try { localStorage.setItem('flappy-fellas-nick', 'You'); } catch (e) { /* fine */ } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   const page = await ctx.newPage();
@@ -313,6 +320,7 @@ async function scenario(browser, url, view) {
     const show = (o) => console.log('  path error ' + o.pathErrMean + ' px avg, ' + o.pathErrP95 + ' p95, ' + o.pathErrMax + ' max · lag ' + o.lagMean + ' ms avg, ' + o.lagP95 + ' p95 · jumps ' + o.jumpsY + ' off-path + ' + o.jumpsX + ' along (' + o.jumpsPerMin + '/min) · stalls ' + o.stallPct + '% (longest ' + o.longestStallMs + ' ms) · samples ' + o.samples + (o.notYetThere ? ' (+' + o.notYetThere + ' drawn past where the bot was)' : ''));
     if (r.watched) { console.log(' watched flier:'); show(r.watched); console.log('  camera: stalls ' + r.watched.camStallPct + '% · jumps ' + r.watched.camJumps + ' · avg step error ' + r.watched.camErrMean + ' px'); console.log(' others:'); show(r.others); } else show(r);
     console.log('  frame ' + r.frameMs + ' ms avg, ' + r.frameMsP95 + ' p95, ' + r.frameMsP99 + ' p99 · ' + r.longFrames + ' long frames · ' + r.fps + ' fps');
+    console.log('  lag beyond the network itself: ' + r.lagOverNetwork + ' ms (network delivery ' + r.netLatencyMean + ' ms avg)');
     console.log('  network: ' + r.sendsPerSecPerBot + ' updates/s per bot, ' + r.bytesPerSecPerBot + ' B/s per bot, biggest message ' + r.maxMsgBytes + ' B · ' + r.delivered + ' delivered, ' + r.dropped + ' dropped' + (r.replay ? ' · replay ' + JSON.stringify(r.replay) : ''));
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ root: ROOT, bots: BOTS, secs: SECS, net: NET, proto: PROTO, results }, null, 1));

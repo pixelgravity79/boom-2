@@ -528,7 +528,7 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       const t = await e.p.textContent('#raceNote');
       ok(t.includes('Connecting') && t.includes('join ' + code), t);
       await e.p.waitForFunction((c) => FlappyLab.race().code === c && FlappyLab.race().players.length === 2, code, { timeout: 15000 });
-      await A.waitForFunction(() => FlappyLab.race().players.some((p) => p.nick === 'Eve' && p.v === 2), null, { timeout: 8000 });
+      await A.waitForFunction(() => FlappyLab.race().players.some((p) => p.nick === 'Eve' && p.v === 3), null, { timeout: 8000 });
       await e.p.click('#raceLeave'); await e.ctx.close();
     });
     await check('a player on an older version shows up as needing a reload', async () => {

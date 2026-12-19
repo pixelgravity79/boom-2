@@ -3541,20 +3541,20 @@
     function open(name) {
       const st = { name, mine: {}, mineAt: Date.now(), others: new Map(), handlers: new Set(), snapshot: Object.freeze([]), sentAt: 0, pend: 0, fireT: 0 };
       st.send = (kind) => { st.sentAt = Date.now(); publish(MQTT_NS + name, JSON.stringify(kind === 'bye' ? { p: me, t: 'bye' } : { p: me, t: kind, s: st.mine })); };
-      st.soon = () => { const wait = 60 - (Date.now() - st.sentAt); if (wait <= 0) st.send('pres'); else if (!st.pend) st.pend = setTimeout(() => { st.pend = 0; st.send('pres'); }, wait); };
+      st.soon = () => { const wait = 33 - (Date.now() - st.sentAt); if (wait <= 0) st.send('pres'); else if (!st.pend) st.pend = setTimeout(() => { st.pend = 0; st.send('pres'); }, wait); };
       st.hello = () => { st.sentAt = Date.now(); publish(MQTT_NS + name, JSON.stringify({ p: me, t: 'hello', s: st.mine })); };
       st.snap = () => {
         const arr = [Object.freeze({ peer: me, by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: freezeObj(st.mine), updatedAt: st.mineAt })];
         for (const [peer, v] of st.others) arr.push(Object.freeze({ peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: freezeObj(v.presence), updatedAt: v.at }));
         return (st.snapshot = Object.freeze(arr));
       };
-      st.fire = () => { if (st.fireT) return; st.fireT = setTimeout(() => { st.fireT = 0; const peers = st.snap(); for (const h of st.handlers) h({ peers, joined: [], left: [], updated: [] }); }, 30); };
+      st.fire = () => { if (st.fireT) return; st.fireT = setTimeout(() => { st.fireT = 0; const peers = st.snap(); for (const h of st.handlers) h({ peers, joined: [], left: [], updated: [] }); }, 15); };
       st.api = {
         name,
         presence(patch) {
           for (const k of Object.keys(patch)) { if (patch[k] === null) delete st.mine[k]; else st.mine[k] = patch[k]; }
           st.mineAt = Date.now();
-          st.soon(); // at most ~16 updates a second per room
+          st.soon(); // at most ~30 updates a second per room
           st.fire();
           return Promise.resolve();
         },
@@ -3574,11 +3574,15 @@
   /*PUBLIC-RELAY-END*/
   // ---------------------------------------------------------------- live races between devices (claude.ai `room` capability, or the public relay above)
   // Everything travels in presence (no event topics), so every viewer the platform admits can race.
-  // Presence in a race room: { ff:1, nick, ch, j (join time), st: wait|fly|out, rid, d (distance), y, sc, race? (host only: {id, seed}) }
+  // Presence in a race room: { ff:1, v, nick, ch, j (join time), st: wait|fly|out, rid, d (distance), y, sc, sh, race? (host only: {id, seed}) }
+  // plus, from protocol v3 (netplay.js): k (sim tick), y0 (start height), fb + f (flap ticks of the last 3 s), vy, iv.
+  // v3 opponents are replayed through their own engine (exact heights and flap timing); v2 ones are drawn from their positions.
+  const NET = window.FlappyNet;
   const Race = (() => {
-    const R = { avail: null, why: '', room: null, rm: null, code: '', nick: '', j: 0, joinT: 0, players: [], open: [], lastRace: null, rid: null, seed: 0, smooth: new Map(), lastBoard: 0, myOut: false, pending: null, invite: '', trail: new Map(), watch: null, watchRid: null };
+    const R = { avail: null, why: '', room: null, rm: null, code: '', nick: '', j: 0, joinT: 0, players: [], open: [], lastRace: null, rid: null, seed: 0, smooth: new Map(), lastBoard: 0, myOut: false, pending: null, invite: '', trail: new Map(), watch: null, watchRid: null,
+      reps: new Map(), repList: [], advT: -1e9, snd: NET.sender(), lobbyKey: null };
     const NICK_KEY = 'flappy-fellas-nick';
-    const RACE_V = 2; // race protocol version, sent in presence so a newer game can spot an older one in the room
+    const RACE_V = 3; // race protocol version, sent in presence so a newer game can spot an older one in the room (v3 games still read v2 peers)
     const SITE = PUBLIC_SITE.replace(/^https:\/\//, '').replace(/\/$/, '');
     const clean = (t, n) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, '').trim().slice(0, n || 16);
     const fin = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
@@ -3596,6 +3600,8 @@
         d: fin(pr.d, 0, 1e9, 0), y: fin(pr.y, -200, 900, 300), sc: fin(pr.sc, 0, 1e6, 0) | 0, race, at: p.updatedAt || Date.now(),
         v: fin(pr.v, 1, 999, 1) | 0, // games from before versions were sent count as 1
         sh: pr.sh === 1, // wearing a bubble shield
+        n3: NET.read(pr), // the v3 flight record (tick, start height, recent flaps), or null
+        offL: '◀ ' + (clean(pr.nick) || 'Player'), offR: (clean(pr.nick) || 'Player') + ' ▶', // name tags for fliers off the screen
       };
     }
     const hostOf = (ps) => ps.slice().sort((a, b) => a.j - b.j || (a.peer < b.peer ? -1 : 1))[0] || null;
@@ -3685,7 +3691,7 @@
       Sound.swoosh(); render();
     }
     async function leave() {
-      const rm = R.rm; R.rm = null; R.code = ''; R.players = []; R.rid = null; R.lastRace = null; R.watchRid = null; R.trail.clear();
+      const rm = R.rm; R.rm = null; R.code = ''; R.players = []; R.rid = null; R.lastRace = null; R.watchRid = null; R.trail.clear(); R.reps.clear(); R.repList = []; R.lobbyKey = null;
       if (R.watch) { R.watch = null; if (mode === 'watch') goTitle(); }
       if (R.room) R.room.presence({ ffh: null, open: null }).catch(() => {});
       if (rm) { try { await rm.leave(); } catch (e) { /* gone */ } }
@@ -3705,6 +3711,7 @@
         if (tr.length > 48) tr.splice(0, tr.length - 48);
       }
       for (const k of [...R.trail.keys()]) if (!R.players.some((p) => p.peer === k)) R.trail.delete(k);
+      feedReplays(t);
       if (R.players.length > 1) R.joining = false;
       const h = hostOf(R.players);
       // a race the host started before we arrived is joinable but doesn't yank us in
@@ -3715,7 +3722,11 @@
       }
       if (R.room && !R.pub) { // the public relay never advertises rooms: you need the code
         const hosting = h && h.me, open = hosting && !(h.race && R.players.some((p) => p.rid === h.race.id && p.st === 'fly'));
-        R.room.presence(hosting ? { ffh: R.code, open: !!open, n: R.players.length, nick: R.nick } : { ffh: null, open: null }).catch(() => {});
+        const key = hosting ? R.code + '|' + !!open + '|' + R.players.length + '|' + R.nick : '';
+        if (key !== R.lobbyKey) { // only when it changes (race updates arrive 30 times a second per player)
+          R.lobbyKey = key;
+          R.room.presence(hosting ? { ffh: R.code, open: !!open, n: R.players.length, nick: R.nick } : { ffh: null, open: null }).catch(() => {});
+        }
       }
       render();
     }
@@ -3731,26 +3742,75 @@
       newRun(false, race);
       P1.dispY = 300; P1.dispX = C.x; P1.rot = 0;
       setMode('ready'); $('ready').querySelector('.tips').hidden = true;
-      if (R.rm) R.rm.presence({ st: 'fly', rid: race.id, d: 0, y: 300, sc: 0, ch: char.id }).catch(() => {});
-      countdown(() => startPlay(true));
+      if (R.rm) R.rm.presence(Object.assign({ st: 'fly', rid: race.id, d: 0, y: 300, sc: 0, ch: char.id }, R.snd.reset())).catch(() => {});
+      countdown(() => { startPlay(true); R.snd.start(s.y); });
       toast('Race!', 'Same course for everyone', '\u{1F3C1}');
     }
+    // after every sim step: every 2nd tick and right after a flap, the flight so far (old fields for v2 games, plus the v3 record)
     function tick() {
-      if (!R.rm || runMode !== 'race' || s.tick % 4) return;
-      R.rm.presence({ st: 'fly', d: Math.round(s.dist), y: Math.round(s.y * 10) / 10, sc: s.score, sh: s.shield ? 1 : 0 }).catch(() => {});
+      if (!R.rm || runMode !== 'race') return;
+      const patch = R.snd.patch(s);
+      if (patch) R.rm.presence(patch).catch(() => {});
     }
     function out() {
       if (!R.rm || runMode !== 'race' || R.myOut) return;
       R.myOut = true;
-      R.rm.presence({ st: 'out', d: Math.round(s.dist), y: Math.round(s.y), sc: s.score }).catch(() => {});
+      R.rm.presence(R.snd.final(s)).catch(() => {});
+    }
+    // ----- replays of v3 opponents (netplay.js): one engine each, fed from presence, moved on once a frame
+    function seedFor(rid) {
+      if (!rid) return null;
+      if (rid === R.rid) return R.seed;
+      if (R.watch && R.watch.race.id === rid) return R.watch.race.seed;
+      const h = hostOf(R.players);
+      return h && h.race && h.race.id === rid ? h.race.seed : null;
+    }
+    function feedReplays(t) {
+      let changed = false;
+      for (const p of R.players) {
+        if (p.me || !p.n3) continue;
+        const seed = seedFor(p.rid);
+        if (seed === null) continue;
+        let rp = R.reps.get(p.peer);
+        if (!rp || rp.rid !== p.rid) { rp = NET.replay(seed); rp.rid = p.rid; rp.rot = 0; R.reps.set(p.peer, rp); changed = true; }
+        rp.ingest(p.n3, t);
+      }
+      for (const k of R.reps.keys()) if (!R.players.some((p) => p.peer === k)) { R.reps.delete(k); changed = true; }
+      if (changed) R.repList = [...R.reps.values()];
+    }
+    function advanceAll() {
+      const t = now();
+      if (t - R.advT < 4) return; // once a frame
+      R.advT = t;
+      for (let i = 0; i < R.repList.length; i++) R.repList[i].advance(t);
+    }
+    const repOf = (p) => { const rp = R.reps.get(p.peer); return rp && rp.rid === p.rid && rp.live ? rp : null; };
+    const FO = { still: false, flap: 0, wing: 0 }; // drawFlier options, reused: nothing allocated per frame
+    // a replayed opponent, drawn where they are on the course relative to `vd` (the course distance at the flier column)
+    function drawReplay(p, rp, vd, kind) {
+      const ds = rp.disp;
+      if (ds.out && now() - ds.outAt > 1200) return;
+      let x = C.x + (ds.d - vd);
+      const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
+      if (off) { x = clamp(x, 18, C.width - 18); drawTag(off < 0 ? p.offL : p.offR, x + off * -14, ds.y, 'racer', 0.9); return; }
+      if (!ds.out) rp.rot = lerp(rp.rot, clamp(ds.vy * 0.075, -0.42, 0.95), ease(ds.vy < 0 ? 0.35 : 0.12));
+      FO.still = ds.out; FO.flap = ds.out ? 0 : ds.flap; FO.wing = P1.wing * 0.85 + ds.d * 0.01;
+      drawFlier(P.CHAR_BY_ID[p.ch], x, ds.y, rp.rot, 1, 1, ds.out ? 0.28 : 0.5, FO);
+      drawTag(p.nick, x, ds.y - 48, 'racer', ds.out ? 0.45 : 0.92);
+      if (!ds.out) probe(kind, p.peer, x, ds.y, vd);
     }
     // opponents fly beside you, placed by how far along the course they are
     function draw() {
       if (mode === 'watch') { drawWatch(); return; }
       if (runMode !== 'race' || !R.rid || !(mode === 'play' || mode === 'paused' || mode === 'countdown' || mode === 'dying' || mode === 'over')) return;
-      const t = now();
-      for (const p of racers()) {
-        if (p.me) continue;
+      advanceAll();
+      const vd = s.dist - viewShift;
+      for (let i = 0; i < R.players.length; i++) {
+        const p = R.players[i];
+        if (p.me || p.rid !== R.rid) continue;
+        const rp = repOf(p);
+        if (rp) { drawReplay(p, rp, vd, 0); continue; }
+        // an older game (v2): ease toward its latest reported position, guessing how far it got since
         let sm = R.smooth.get(p.peer);
         if (!sm) { sm = { y: p.y, d: p.d }; R.smooth.set(p.peer, sm); }
         const ahead = p.st === 'fly' ? Math.min(30, (Date.now() - p.at) / STEP_MS) * s.speed : 0;
@@ -3760,14 +3820,16 @@
         const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
         x = clamp(x, 18, C.width - 18);
         const ch = P.CHAR_BY_ID[p.ch];
-        if (off) { drawTag((off < 0 ? '◀ ' : '') + p.nick + (off > 0 ? ' ▶' : ''), x + off * -14, sm.y, 'racer', 0.9); continue; }
-        drawFlier(ch, x, sm.y, 0, 1, 1, p.st === 'out' ? 0.28 : 0.5, { still: p.st === 'out', flap: 0, wing: P1.wing * 0.85 + sm.d * 0.01 });
-        if (p.st === 'fly') probe(0, p.peer, x, sm.y, s.dist - viewShift);
+        if (off) { drawTag(off < 0 ? p.offL : p.offR, x + off * -14, sm.y, 'racer', 0.9); continue; }
+        FO.still = p.st === 'out'; FO.flap = 0; FO.wing = P1.wing * 0.85 + sm.d * 0.01;
+        drawFlier(ch, x, sm.y, 0, 1, 1, p.st === 'out' ? 0.28 : 0.5, FO);
+        if (p.st === 'fly') probe(0, p.peer, x, sm.y, vd);
         drawTag(p.nick, x, sm.y - 48, 'racer', p.st === 'out' ? 0.45 : 0.92);
       }
     }
     // small live scoreboard in the HUD
     function board() {
+      if (R.repList.length) advanceAll(); // replays keep up even when nobody is drawn (the race room, game over)
       if (runMode !== 'race' || !shownRid()) { if (!hud.race.hidden) hud.race.hidden = true; return; }
       const t = now(); if (t - R.lastBoard < 250) return; R.lastBoard = t;
       const rows = standings().slice(0, 4), flying = mode === 'play' || mode === 'paused' || mode === 'countdown';
@@ -3789,9 +3851,10 @@
 
 
     // ----- spectating: watch a race you crashed out of, or one that started before you arrived.
-    // Everyone flies the same course (shared seed), so a watcher runs its own copy of it and keeps it level with the
-    // flier being watched. Positions arrive about 15 times a second; showing them a moment late lets the view glide
-    // between updates instead of guessing ahead, so fliers thread the pipes exactly where they really did.
+    // A v3 flier is shown straight from their replay: its engine is their own course (pipes, pickups, shield), stepped
+    // with their flaps a moment behind them, so the view is a smooth 60 Hz copy of their flight. For a v2 flier the
+    // watcher runs its own copy of the course and keeps it level with the reported distance, replaying positions
+    // about 0.2 s late so the flier glides between updates.
     const WATCH_DELAY = 180;
     function sampleAt(peer, T) {
       const tr = R.trail.get(peer);
@@ -3825,7 +3888,8 @@
       const fliers = flyingIn(race.id);
       if (!fliers.length) return false;
       const lead = fliers.slice().sort((a, b) => b.d - a.d)[0];
-      R.watch = { race, follow: lead.peer, course: newCourse(race.seed), outAt: 0, outY: 0, lastSc: -1, rot: 0, vy: 0, al: 1, view: 0, cur: null, uiAt: 0 };
+      R.watch = { race, follow: lead.peer, course: newCourse(race.seed), outAt: 0, outY: 0, lastSc: -1, rot: 0, vy: 0, al: 1, view: 0, cur: null, uiAt: 0,
+        rep: null, rc: { d: 0, y: 300, vy: 0, sc: 0, st: 'fly', sh: false, flap: 0, at: 0 }, eng: null, lastD: 0, mal: 0, shd: false };
       if (R.rid !== race.id) R.watchRid = race.id;
       runMode = 'race';
       closeSheet(); $('share').hidden = true;
@@ -3866,15 +3930,25 @@
       const others = list.some((p) => p.peer !== w.follow);
       $('watchPrev').disabled = $('watchNext').disabled = !others;
     }
+    // the watched flier now: from their replay (v3) or their trail of positions (v2)
+    function curOf(w, T) {
+      const p = R.players.find((q) => q.peer === w.follow), rp = p && p.rid === w.race.id ? repOf(p) : null;
+      w.rep = rp;
+      if (!rp) return sampleAt(w.follow, T);
+      const d = rp.disp, c = w.rc;
+      c.d = d.d; c.y = d.y; c.vy = d.vy; c.sc = d.score; c.st = d.out ? 'out' : 'fly'; c.sh = d.shield; c.flap = d.flap;
+      return c;
+    }
     // once a frame, before drawing: move the course along with the watched flier; returns the in-between-steps blend
     function watchFrame() {
       const w = R.watch;
       if (!w) { goTitle(); return 1; }
+      advanceAll();
       const T = now() - WATCH_DELAY;
-      let cur = sampleAt(w.follow, T);
+      let cur = curOf(w, T);
       if (!cur || !R.players.some((p) => p.peer === w.follow && p.rid === w.race.id)) { // they left the room
         if (!watchSwitch(1, true)) { stopWatch(true); return 1; }
-        cur = sampleAt(w.follow, T); if (!cur) return w.al;
+        cur = curOf(w, T); if (!cur) return w.al;
       }
       if (cur.st === 'out') {
         if (!w.outAt) {
@@ -3885,24 +3959,36 @@
         }
         if (now() - w.outAt > 1600) { // on to whoever is still flying, or the results
           if (!watchSwitch(1, true)) { stopWatch(true); return 1; }
-          cur = sampleAt(w.follow, T); if (!cur) return w.al;
+          cur = curOf(w, T); if (!cur) return w.al;
         }
       }
-      // the course only runs forward: if the watched flier is behind it, start over and catch up
-      if (w.course.dist > cur.d + w.course.speed * 2) { w.course = newCourse(w.race.seed); s = w.course; }
-      const c = w.course, before = c.dist, far = cur.d - c.dist > 400;
-      for (let n = 0; c.dist < cur.d && n < (far ? 40000 : 8); n++) stepCourse(c);
-      bgDist += Math.min(60, Math.max(0, c.dist - before));
-      if (cur.st === 'fly') for (const it of c.items) {
-        if (it.taken) continue;
-        const dx = it.x - C.x, dy = it.y - cur.y, rr = C.radius + C.itemRadius + 3;
-        if (dx * dx + dy * dy < rr * rr) { it.taken = true; burst(it.x, it.y, 8, 'spark', 3); if (it.kind === 'mallow') Sound.mallow(); else Sound.shield(); }
+      const rp = w.rep;
+      if (rp) {
+        // their replay's engine is the course: it scrolls, takes pickups and wears the shield exactly as they did
+        const c = rp.eng, ds = rp.disp;
+        if (s !== c || w.eng !== c) { s = c; w.eng = c; w.lastD = ds.dRaw; w.mal = c.mallows; w.shd = c.shield; }
+        bgDist += clamp(ds.dRaw - w.lastD, 0, 60); w.lastD = ds.dRaw;
+        if (cur.st === 'fly' && (c.mallows > w.mal || (c.shield && !w.shd))) { burst(C.x + 26, cur.y, 8, 'spark', 3); if (c.mallows > w.mal) Sound.mallow(); else Sound.shield(); }
+        w.mal = c.mallows; w.shd = c.shield;
+        w.al = ds.al; w.view = ds.dRaw;
+      } else {
+        // the course only runs forward: if the watched flier is behind it, start over and catch up
+        if (s !== w.course) { s = w.course; w.eng = null; }
+        if (w.course.dist > cur.d + w.course.speed * 2) { w.course = newCourse(w.race.seed); s = w.course; }
+        const c = w.course, before = c.dist, far = cur.d - c.dist > 400;
+        for (let n = 0; c.dist < cur.d && n < (far ? 40000 : 8); n++) stepCourse(c);
+        bgDist += Math.min(60, Math.max(0, c.dist - before));
+        if (cur.st === 'fly') for (const it of c.items) {
+          if (it.taken) continue;
+          const dx = it.x - C.x, dy = it.y - cur.y, rr = C.radius + C.itemRadius + 3;
+          if (dx * dx + dy * dy < rr * rr) { it.taken = true; burst(it.x, it.y, 8, 'spark', 3); if (it.kind === 'mallow') Sound.mallow(); else Sound.shield(); }
+        }
+        w.al = clamp((cur.d - (c.dist - c.speed)) / c.speed, 0, 1);
+        w.view = c.dist - (1 - w.al) * c.speed;
       }
-      w.al = clamp((cur.d - (c.dist - c.speed)) / c.speed, 0, 1);
-      w.view = c.dist - (1 - w.al) * c.speed;
-      // tilt with the climb, beat the wings on a flap
+      // tilt with the climb, beat the wings on a flap (a replay knows its exact flap ticks: drawWatch passes them on)
       if (cur.st === 'fly') {
-        if (cur.vy < -2.5 && w.vy >= -1) P1.wingV = -1;
+        if (!rp && cur.vy < -2.5 && w.vy >= -1) P1.wingV = -1;
         w.vy = cur.vy;
         w.rot = lerp(w.rot, clamp(cur.vy * 0.075, -0.42, 0.95), ease(cur.vy < 0 ? 0.35 : 0.12));
       }
@@ -3919,18 +4005,21 @@
     function drawWatch() {
       const w = R.watch; if (!w || !w.cur) return;
       const T = now() - WATCH_DELAY;
-      const tag = (text, x, y, kind, a) => drawTag(text, x, y, kind, a);
       // everyone else in the race, see-through, where they really are on the course
-      for (const p of R.players) {
+      for (let i = 0; i < R.players.length; i++) {
+        const p = R.players[i];
         if (p.me || p.rid !== w.race.id || p.peer === w.follow) continue;
+        const rp = repOf(p);
+        if (rp) { drawReplay(p, rp, w.view, 1); continue; }
         const sp = sampleAt(p.peer, T); if (!sp) continue;
         if (sp.st === 'out' && T - sp.at > 1200) continue;
         let x = C.x + (sp.d - w.view);
         const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
-        if (off) { x = clamp(x, 18, C.width - 18); tag((off < 0 ? '◀ ' : '') + p.nick + (off > 0 ? ' ▶' : ''), x + off * -14, sp.y, 'racer', 0.9); continue; }
-        drawFlier(P.CHAR_BY_ID[p.ch], x, sp.y, clamp(sp.vy * 0.075, -0.42, 0.95), 1, 1, sp.st === 'out' ? 0.28 : 0.5, { still: sp.st === 'out', flap: 0, wing: P1.wing * 0.85 + sp.d * 0.01 });
+        if (off) { x = clamp(x, 18, C.width - 18); drawTag(off < 0 ? p.offL : p.offR, x + off * -14, sp.y, 'racer', 0.9); continue; }
+        FO.still = sp.st === 'out'; FO.flap = 0; FO.wing = P1.wing * 0.85 + sp.d * 0.01;
+        drawFlier(P.CHAR_BY_ID[p.ch], x, sp.y, clamp(sp.vy * 0.075, -0.42, 0.95), 1, 1, sp.st === 'out' ? 0.28 : 0.5, FO);
         if (sp.st === 'fly') probe(1, p.peer, x, sp.y, w.view);
-        tag(p.nick, x, sp.y - 48, 'racer', 0.92);
+        drawTag(p.nick, x, sp.y - 48, 'racer', 0.92);
       }
       // the one being watched, solid, with a gold name; after a crash they tumble out of view
       const f = R.players.find((p) => p.peer === w.follow); if (!f) return;
@@ -3938,10 +4027,11 @@
       const alpha = out ? clamp(1 - since / 1.3, 0, 1) : 1;
       if (alpha <= 0) return;
       const x = C.x + (cur.d - w.view), y = out ? w.outY + since * since * 520 - since * 120 : cur.y;
-      drawFlier(P.CHAR_BY_ID[f.ch], x, y, out ? w.rot + since * 7 : w.rot, 1, 1, alpha, { still: out });
+      FO.still = out; FO.flap = w.rep && !out ? cur.flap : undefined; FO.wing = undefined;
+      drawFlier(P.CHAR_BY_ID[f.ch], x, y, out ? w.rot + since * 7 : w.rot, 1, 1, alpha, FO);
       if (!out) probe(2, f.peer, x, y, w.view);
       if (cur.sh && !out) drawShield(x, y);
-      tag(f.nick, x, y - 50, 'me', alpha);
+      drawTag(f.nick, x, y - 50, 'me', alpha);
     }
 
     // ----- sheet UI
@@ -4043,6 +4133,13 @@
       if (id === 'raceInvite') { Sound.click(); invite(); return true; }
       return false;
     }
+    // replay health, for tests and tools/race-netbench.js
+    function netStats() {
+      const o = { v: RACE_V, replays: R.repList.length, reseeds: 0, corrections: 0, extrapFrames: 0, holdFrames: 0, snaps: 0, frames: 0, updates: 0, stale: 0, delayMs: 0 };
+      for (const rp of R.repList) { for (const k in rp.stats) o[k] += rp.stats[k]; o.delayMs += rp.disp.delay / R.repList.length; }
+      o.delayMs = Math.round(o.delayMs);
+      return o;
+    }
     // a link that opens the game straight into this room: no code to type, and always the right site
     async function invite() {
       if (!R.rm) return;
@@ -4058,7 +4155,8 @@
       get active() { return runMode === 'race' && !!R.rid; },
       inRoom: () => !!R.rm,
       debug: () => ({ avail: R.avail, code: R.code, rid: R.rid, host: amHost(), players: R.players.map((p) => ({ nick: p.nick, st: p.st, sc: p.sc, rid: p.rid, me: p.me, v: p.v })), open: R.open.slice(), finished: finished(), pending: R.pending && Object.assign({}, R.pending), invite: R.invite,
-        watching: R.watch ? { follow: (R.players.find((p) => p.peer === R.watch.follow) || {}).nick || null, tick: R.watch.course.tick, seed: R.watch.race.seed, score: R.watch.lastSc } : null }),
+        watching: R.watch ? { follow: (R.players.find((p) => p.peer === R.watch.follow) || {}).nick || null, tick: (R.watch.rep ? R.watch.rep.eng : R.watch.course).tick, seed: R.watch.race.seed, score: R.watch.lastSc, replay: !!R.watch.rep } : null,
+        net: netStats() }),
     };
   })();
 
