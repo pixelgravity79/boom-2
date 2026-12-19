@@ -109,7 +109,7 @@
       unlocked: ['razz'], seen: ['razz'], selected: 'razz',
       achievements: {},
       stats: { runs: 0, totalScore: 0, mallows: 0, flaps: 0, perfects: 0, nearMisses: 0, ticks: 0, pokes: 0, bonks: 0, charRuns: {} },
-      settings: { sfx: true, music: true, haptics: true, reducedMotion: false, bigHead: false, party: false },
+      settings: { sfx: true, music: true, haptics: true, reducedMotion: false, popText: true, bigHead: false, party: false },
       daily: { date: '', best: 0, ghost: [], attempts: 0, character: 'razz' },
       pendingReveal: [],
     };

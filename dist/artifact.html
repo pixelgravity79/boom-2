@@ -629,6 +629,8 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
 @media (max-width:360px){.race .btn-play{font-size:26px;min-height:60px}.race-code b{font-size:30px}}
 @media (max-width:400px){.cards .cslot:not(.wide) .tc-name{font-size:16px;padding-left:5px;padding-right:5px}.panel-share .btn-play{font-size:19px;padding:8px 12px}.title{padding-left:max(9px,var(--sl));padding-right:max(9px,var(--sr))}.menu-row{gap:5px}.tile{font-size:12px;letter-spacing:-.01em;border-width:2.5px}.stat{padding:0 10px;font-size:16px}.stat small{font-size:10px}.row3 .btn{font-size:16px}}
 @media (max-width:350px){.menu-row{gap:5px}.tile{font-size:11.5px}.tile svg{width:28px;height:28px;padding:4px}.row3 .btn{font-size:15px;gap:4px}.stat{padding:0 8px;gap:4px}.stat small{display:none}.teaser-text b{font-size:16px}}
+/* "Text while flying" off: no unlock bar, streak chip or mode label (score, marshmallows and race standings stay) */
+body.notext #pill,body.notext #streak,body.notext #modeChip{display:none!important}
 </style>
 <div id="app">
   <div class="backdrop" aria-hidden="true"><i class="bd-stars"></i><i class="bd-stars bd-twinkle"></i><i class="bd-moon"></i><i class="bd-land"></i><i class="bd-fire"></i></div>
@@ -740,6 +742,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
         <div class="toggles small">
           <label class="tog"><input type="checkbox" id="pSfx"><span>Sound effects</span></label>
           <label class="tog"><input type="checkbox" id="pMusic"><span>Music</span></label>
+          <label class="tog"><input type="checkbox" id="pText"><span>Text while flying</span></label>
         </div>
       </div>
     </div>
@@ -1189,7 +1192,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
       unlocked: ['razz'], seen: ['razz'], selected: 'razz',
       achievements: {},
       stats: { runs: 0, totalScore: 0, mallows: 0, flaps: 0, perfects: 0, nearMisses: 0, ticks: 0, pokes: 0, bonks: 0, charRuns: {} },
-      settings: { sfx: true, music: true, haptics: true, reducedMotion: false, bigHead: false, party: false },
+      settings: { sfx: true, music: true, haptics: true, reducedMotion: false, popText: true, bigHead: false, party: false },
       daily: { date: '', best: 0, ghost: [], attempts: 0, character: 'razz' },
       pendingReveal: [],
     };
@@ -3314,6 +3317,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     FX.tags.set(key, c); return c;
   }
   function drawTag(text, x, y, kind, alpha) {
+    if (!save.settings.popText) return;
     const c = tagSprite(text, kind), hw = c.uw / 2;
     ctx.globalAlpha = alpha === undefined ? 1 : alpha;
     ctx.drawImage(c, clamp(x, hw + 4, C.width - hw - 4) - hw, y - c.uh / 2, c.uw, c.uh);
@@ -3428,6 +3432,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   // floating text popups in world space (pre-rendered text sprites)
   const pops = [];
   function popup(text, x, y, o = {}) {
+    if (!save.settings.popText) return; // "Text while flying" switched off (pause menu or Settings)
     if (o.key) for (let i = pops.length - 1; i >= 0; i--) if (pops[i].key === o.key) pops.splice(i, 1);
     if (pops.length > 6) pops.shift();
     pops.push({ key: o.key, text, x, y, life: o.life || 55, max: o.life || 55, size: o.size || 26, color: o.color || '#fff', vy: o.vy === undefined ? -0.9 : o.vy });
@@ -4649,7 +4654,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     if (mode !== 'play') return;
     setMode('paused');
     $('restartBtn').textContent = runMode === 'race' ? 'Race room' : 'Restart';
-    $('pSfx').checked = save.settings.sfx; $('pMusic').checked = save.settings.music;
+    $('pSfx').checked = save.settings.sfx; $('pMusic').checked = save.settings.music; $('pText').checked = save.settings.popText;
     syncTogs($('pause'));
   }
   function resume() {
@@ -4680,7 +4685,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   // closing the tab or app mid-flight counts too (saved synchronously); a page restored from the back/forward cache goes home
   window.addEventListener('pagehide', () => quitFlight(true));
   window.addEventListener('pageshow', (e) => { if (e.persisted && s.recorded && (mode === 'play' || mode === 'paused' || mode === 'countdown')) goTitle(); });
-  for (const [id, key] of [['pSfx', 'sfx'], ['pMusic', 'music']]) $(id).addEventListener('change', (e) => { save.settings[key] = e.target.checked; applySettings(); persist(); syncTogs($('pause')); });
+  for (const [id, key] of [['pSfx', 'sfx'], ['pMusic', 'music'], ['pText', 'popText']]) $(id).addEventListener('change', (e) => { save.settings[key] = e.target.checked; applySettings(); persist(); syncTogs($('pause')); });
 
   function goTitle() {
     closeSheet();
@@ -4725,7 +4730,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   // ---------------------------------------------------------------- toasts
   const toastQ = [];
   let toastBusy = false;
-  function toast(small, big, icon, cls) { toastQ.push({ small, big, icon, cls }); if (!toastBusy) nextToast(); }
+  function toast(small, big, icon, cls) { if (!save.settings.popText && (mode === 'play' || mode === 'countdown' || mode === 'dying' || mode === 'watch')) return; toastQ.push({ small, big, icon, cls }); if (!toastBusy) nextToast(); }
   function nextToast() {
     if (!$('reveal').hidden) { toastBusy = true; setTimeout(nextToast, 500); return; }
     const t = toastQ.shift(); if (!t) { toastBusy = false; return; }
@@ -4895,7 +4900,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   }
   function settingsHTML() {
     const row = (key, title, sub) => '<label class="tog"><input type="checkbox" data-set="' + key + '"' + (save.settings[key] ? ' checked' : '') + '><span>' + title + '<small>' + sub + '</small></span></label>';
-    let h = '<div class="set-box">' + row('sfx', 'Sound effects', 'Flaps, dings and bonks') + row('music', 'Music', 'Camp tunes that speed up with you') + row('haptics', 'Vibration', 'Buzz on crashes and unlocks (where supported)') + row('reducedMotion', 'Reduce motion', 'No screen shake or flashes') + '</div>';
+    let h = '<div class="set-box">' + row('sfx', 'Sound effects', 'Flaps, dings and bonks') + row('music', 'Music', 'Camp tunes that speed up with you') + row('haptics', 'Vibration', 'Buzz on crashes and unlocks (where supported)') + row('reducedMotion', 'Reduce motion', 'No screen shake or flashes') + row('popText', 'Text while flying', 'Pop-up words, banners, name tags and the unlock bar. Your score stays.') + '</div>';
     h += '<div class="set-box">';
     for (const p of P.PERKS) { const ok = P.perkUnlocked(save, p.id); h += '<label class="tog' + (ok ? '' : ' locked') + '"><input type="checkbox" data-set="' + p.id + '"' + (save.settings[p.id] && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>' + p.title + '<small>' + (ok ? p.desc : 'Earn ' + p.needs + ' badges to unlock') + '</small></span></label>'; }
     h += '<label class="tog"><input type="checkbox" data-fps' + (fpsShow ? ' checked' : '') + '><span>Show FPS<small>Frame-rate meter for the curious</small></span></label></div>';
@@ -4908,7 +4913,8 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   function syncTogs(root) { root.querySelectorAll('.tog').forEach((l) => { const i = l.querySelector('input'); l.classList.toggle('on', !!(i && i.checked)); }); }
   function applySettings() {
     Sound.apply();
-    document.body.classList.toggle('rm', save.settings.reducedMotion);
+    document.body.classList.toggle('rm', save.settings.reducedMotion); document.body.classList.toggle('notext', !save.settings.popText);
+    if (!save.settings.popText) pops.length = 0; // words already floating vanish too
     if (save.settings.music) Music.start(); else Music.stop();
   }
   $('sheetBody').addEventListener('change', (e) => {
@@ -5752,6 +5758,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
     autopilot(on = true) { autopilot = !!on; return autopilot; },
     timeScale(n = 1) { timeScale = clamp(+n || 1, 0.1, 16); return timeScale; },
     save: () => JSON.parse(JSON.stringify(save)),
+    pops: () => pops.length, // floating words on screen (tests)
     perf: () => ({ fps: fpsVal, dpr: view.dpr, quality: quality.level, particles: parts.length }),
     lastFrame: () => Object.assign({}, lastFrame),
     // art checks: jump the background to a distance and/or a time of day (0 day, 1 sunset, 2 night, 3 dawn; fractions blend)
@@ -5767,7 +5774,7 @@ button.race-row i{grid-row:1/3;grid-column:2;font:16px var(--fd);font-style:norm
   // ---------------------------------------------------------------- boot
   function start() {
     applySettings();
-    document.body.classList.toggle('rm', save.settings.reducedMotion);
+    document.body.classList.toggle('rm', save.settings.reducedMotion); document.body.classList.toggle('notext', !save.settings.popText);
     layout();
     char = char0();
     P1.dispX = C.width / 2; P1.dispY = titleAnchorY;

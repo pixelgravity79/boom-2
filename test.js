@@ -232,6 +232,12 @@ test('daily: ghost is kept only when the daily best improves', () => {
   assert.equal(s.daily.attempts, 1);
 });
 
+test('Text while flying setting: on by default, a saved off survives, junk falls back to on', () => {
+  assert.equal(P.sanitize(null).settings.popText, true);
+  assert.equal(P.sanitize({ settings: { popText: false } }).settings.popText, false);
+  assert.equal(P.sanitize({ settings: { popText: 'no' } }).settings.popText, true);
+});
+
 test('sanitize survives garbage and never loses an earned unlock', () => {
   for (const junk of [null, 42, 'x', [], { best: -5, unlocked: 'all', stats: { runs: NaN }, settings: { sfx: 'yes' } }]) {
     const s = P.sanitize(junk);

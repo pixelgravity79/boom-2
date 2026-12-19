@@ -131,6 +131,28 @@ const tapStage = async (page) => { const b = await page.locator('#stage').boundi
       await page.evaluate(() => FlappyLab.autopilot(false));
       await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
     });
+    await check('pause menu: the Text while flying switch hides floating words and the unlock bar, and is saved', async () => {
+      await page.click('#againBtn');
+      await page.evaluate(() => FlappyLab.autopilot(true));
+      await page.waitForTimeout(400);
+      await page.click('#pauseBtn');
+      ok(await page.isChecked('#pText'), 'on by default');
+      await page.click('#pause label:has(#pText)');
+      ok((await page.evaluate(() => FlappyLab.save().settings.popText)) === false, 'saved as off');
+      await page.click('#resumeBtn');
+      await page.waitForFunction(() => FlappyLab.mode() === 'play', null, { timeout: 4000 });
+      let most = 0;
+      for (let i = 0; i < 12; i++) { await page.waitForTimeout(250); most = Math.max(most, await page.evaluate(() => FlappyLab.pops())); }
+      ok(most === 0, most + ' floating words with the switch off');
+      ok(!(await page.isVisible('#pill')), 'unlock bar hidden');
+      await page.click('#pauseBtn');
+      await page.click('#pause label:has(#pText)');
+      ok((await page.evaluate(() => FlappyLab.save().settings.popText)) === true, 'back on');
+      await page.click('#resumeBtn');
+      await page.waitForFunction(() => FlappyLab.mode() === 'play', null, { timeout: 4000 });
+      await page.evaluate(() => FlappyLab.autopilot(false));
+      await page.waitForFunction(() => FlappyLab.mode() === 'over', null, { timeout: 15000 });
+    });
     await check('no script errors', async () => ok(errors.length === 0, errors.join(' | ')));
     await ctx.close();
   }
