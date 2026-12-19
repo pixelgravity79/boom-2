@@ -3772,6 +3772,7 @@
         const seed = seedFor(p.rid);
         if (seed === null) continue;
         let rp = R.reps.get(p.peer);
+        if (!rp && R.reps.size >= 12) continue; // at most 12 replays (presence is open to anyone): more racers are drawn the v2 way
         if (!rp || rp.rid !== p.rid) { rp = NET.replay(seed); rp.rid = p.rid; rp.rot = 0; R.reps.set(p.peer, rp); changed = true; }
         rp.ingest(p.n3, t);
       }

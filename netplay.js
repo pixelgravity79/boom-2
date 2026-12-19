@@ -33,6 +33,11 @@
   const SPAN = 3000;     // ms of updates the jitter estimate looks back over
   const SNAP = 150;      // more than this many ticks behind (2.5 s): jump instead of fast-forwarding
   const TOL = 0.05;      // px: the sender rounds y and vy to 0.01; more than this off means the replay drifted
+  // Presence comes from anyone in the room, so the work an update can cause is capped: a claimed tick past MAXK
+  // (20 minutes of flight, far beyond any real run) is not replayed (that racer is drawn the v2 way), and one frame
+  // steps an opponent's exact flight at most STEPS ticks (a big catch-up spreads over a few frames).
+  const MAXK = 72000;
+  const STEPS = 1200;
   const r2 = (v) => Math.round(v * 100) / 100;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const isTick = (v) => typeof v === 'number' && v >= 0 && v <= 1e8 && Math.floor(v) === v;
@@ -71,7 +76,7 @@
   function read(pr) {
     if (!pr || typeof pr !== 'object' || !(num(pr.v, 0, 999, 0) >= 3)) return null;
     const k = pr.k, fb = pr.fb, f = pr.f;
-    if (!isTick(k) || !isTick(fb) || fb > k || !Array.isArray(f) || f.length > 600) return null;
+    if (!isTick(k) || k > MAXK || !isTick(fb) || fb > k || !Array.isArray(f) || f.length > 600) return null;
     for (let i = 0, prev = -1; i < f.length; i++) { const x = f[i]; if (!isTick(x) || x <= prev || fb + x >= k) return null; prev = x; }
     return { k, fb, f, y0: num(pr.y0, -200, 900, 300), y: num(pr.y, -200, 900, 300), vy: num(pr.vy, -60, 60, 0), sh: pr.sh === 1, iv: num(pr.iv, 0, 10000, 0) | 0, sc: num(pr.sc, 0, 1e6, 0) | 0, st: pr.st === 'out' ? 'out' : 'fly' };
   }
@@ -161,11 +166,12 @@
     }
     // bring the engines up to the shown tick: the exact one as far as the known flaps go, the guess the rest of the way
     function stepTo(m) {
-      while (eng.tick < m && eng.tick < kc && eng.tick < endK && !eng.dead) stepOnce();
+      for (let n = STEPS; n > 0 && eng.tick < m && eng.tick < kc && eng.tick < endK && !eng.dead; n--) stepOnce();
       if (eng.tick < m && !eng.dead && eng.tick < endK) {
+        const g = Math.min(m, eng.tick + extrap); // the guess never runs more than `extrap` ticks past the exact flight
         if (!xs) xs = copyState(E.create(seed), eng);
-        if (xsFrom !== eng.tick || xs.tick > m) { copyState(xs, eng); xsFrom = eng.tick; }
-        while (xs.tick < m && !xs.dead) E.step(xs, reflex(xs));
+        if (xsFrom !== eng.tick || xs.tick > g) { copyState(xs, eng); xsFrom = eng.tick; }
+        while (xs.tick < g && !xs.dead) E.step(xs, reflex(xs));
       }
     }
     function raw() {
@@ -269,5 +275,5 @@
     };
   }
 
-  return { V, WINDOW, EVERY, EXTRAP, PCT, STEP, sender, read, replay, reflex };
+  return { V, WINDOW, EVERY, EXTRAP, PCT, STEP, MAXK, STEPS, sender, read, replay, reflex };
 });

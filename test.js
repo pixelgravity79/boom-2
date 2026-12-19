@@ -575,6 +575,26 @@ test('race replay: duplicate and out-of-order updates (two brokers) are ignored'
   assert.ok(w.dead && w.endTick === f.s.deathTick);
 });
 
+test('race replay: presence from anyone cannot make one frame do unbounded work', () => {
+  const pres = (k, fb, f, y) => ({ v: 3, st: 'fly', k, fb, f, y0: 300, y, vy: 0, sh: 0, iv: 0, sc: 0, d: 0 });
+  assert.equal(N.read(pres(N.MAXK + 1, N.MAXK - 10, [], 300)), null, 'a flight claimed past MAXK is drawn the v2 way, not replayed');
+  // a hostile peer claims a huge tick without leaving the flap window, then keeps it up so the jitter estimate
+  // collapses and the view snaps far ahead: the exact flight may still only step STEPS ticks a frame
+  const rp = N.replay(77);
+  rp.ingest(N.read(pres(2, 0, [0], 300)), 0);
+  let t = 0, maxStep = 0, big = 0, last = rp.eng.tick;
+  for (let i = 0; i < 240; i++) {
+    t += 1000 / 60;
+    if (i % 2 === 0) rp.ingest(N.read(pres(60000 + i, 0, [], 300)), t);
+    rp.advance(t);
+    const d = rp.eng.tick - last; last = rp.eng.tick;
+    maxStep = Math.max(maxStep, d); if (d > N.STEPS) big++;
+  }
+  // the only bigger step is the one-off resync when the replay crashes where they claim to fly: bounded by MAXK
+  assert.ok(big <= 1 && maxStep <= N.MAXK, big + ' frames over STEPS, largest ' + maxStep + ' ticks');
+  assert.ok(rp.eng.tick <= N.MAXK + N.EXTRAP, 'never replayed past the cap');
+});
+
 test('race replay: a drifted replay is corrected from the reported state', () => {
   const f = raceF(), rp = N.replay(77);
   const tamper = (pr) => Object.assign({}, pr, { y0: pr.y0 + 2 }); // as if the start height had been misread
