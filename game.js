@@ -3583,6 +3583,9 @@
     const clean = (t, n) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, '').trim().slice(0, n || 16);
     const fin = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    // where each opponent is drawn this frame (kind 0 side by side, 1 spectating others, 2 the watched flier; at = the
+    // course distance at the screen's flier column). Only tools/race-netbench.js listens: off unless it sets window.__raceProbe
+    const probe = (kind, peer, x, y, at) => { const f = window.__raceProbe; if (f) f(kind, peer, x, y, at); };
     function view(p) {
       const pr = p.presence || {};
       if (pr.ff !== 1) return null;
@@ -3759,6 +3762,7 @@
         const ch = P.CHAR_BY_ID[p.ch];
         if (off) { drawTag((off < 0 ? '◀ ' : '') + p.nick + (off > 0 ? ' ▶' : ''), x + off * -14, sm.y, 'racer', 0.9); continue; }
         drawFlier(ch, x, sm.y, 0, 1, 1, p.st === 'out' ? 0.28 : 0.5, { still: p.st === 'out', flap: 0, wing: P1.wing * 0.85 + sm.d * 0.01 });
+        if (p.st === 'fly') probe(0, p.peer, x, sm.y, s.dist - viewShift);
         drawTag(p.nick, x, sm.y - 48, 'racer', p.st === 'out' ? 0.45 : 0.92);
       }
     }
@@ -3925,6 +3929,7 @@
         const off = x < -30 ? -1 : x > C.width + 30 ? 1 : 0;
         if (off) { x = clamp(x, 18, C.width - 18); tag((off < 0 ? '◀ ' : '') + p.nick + (off > 0 ? ' ▶' : ''), x + off * -14, sp.y, 'racer', 0.9); continue; }
         drawFlier(P.CHAR_BY_ID[p.ch], x, sp.y, clamp(sp.vy * 0.075, -0.42, 0.95), 1, 1, sp.st === 'out' ? 0.28 : 0.5, { still: sp.st === 'out', flap: 0, wing: P1.wing * 0.85 + sp.d * 0.01 });
+        if (sp.st === 'fly') probe(1, p.peer, x, sp.y, w.view);
         tag(p.nick, x, sp.y - 48, 'racer', 0.92);
       }
       // the one being watched, solid, with a gold name; after a crash they tumble out of view
@@ -3934,6 +3939,7 @@
       if (alpha <= 0) return;
       const x = C.x + (cur.d - w.view), y = out ? w.outY + since * since * 520 - since * 120 : cur.y;
       drawFlier(P.CHAR_BY_ID[f.ch], x, y, out ? w.rot + since * 7 : w.rot, 1, 1, alpha, { still: out });
+      if (!out) probe(2, f.peer, x, y, w.view);
       if (cur.sh && !out) drawShield(x, y);
       tag(f.nick, x, y - 50, 'me', alpha);
     }
