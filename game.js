@@ -3967,8 +3967,10 @@
       const rp = w.rep;
       if (rp) {
         // their replay's engine is the course: it scrolls, takes pickups and wears the shield exactly as they did
+        // (while updates are late the course comes from the replay's guess, which runs the same course a little further)
         const c = rp.eng, ds = rp.disp;
-        if (s !== c || w.eng !== c) { s = c; w.eng = c; w.lastD = ds.dRaw; w.mal = c.mallows; w.shd = c.shield; }
+        if (w.eng !== rp) { w.eng = rp; w.lastD = ds.dRaw; w.mal = c.mallows; w.shd = c.shield; } // someone new: count from here
+        s = rp.view;
         bgDist += clamp(ds.dRaw - w.lastD, 0, 60); w.lastD = ds.dRaw;
         if (cur.st === 'fly' && (c.mallows > w.mal || (c.shield && !w.shd))) { burst(C.x + 26, cur.y, 8, 'spark', 3); if (c.mallows > w.mal) Sound.mallow(); else Sound.shield(); }
         w.mal = c.mallows; w.shd = c.shield;

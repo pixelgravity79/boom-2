@@ -10,6 +10,8 @@
  *   lag         how long ago the bot really was where it is drawn
  *   jumps       frames where the drawn flier leaps off its path (> 3 px) or along the course (> 2x speed, or backwards)
  *   stalls      frames where the drawn flier doesn't move along the course while the bot does
+ *   world       spectating: a drawn pipe's screen x plus the camera's course distance must stay put; any
+ *               change means the pipes and the camera disagree (counted when it moves more than 0.5 px)
  *   frame cost  time spent in the game's frame callback; long frames = gaps over 25 ms
  *
  * Run: node tools/race-netbench.js [--root DIR] [--secs 25] [--bots 3] [--view side|watch|both]
@@ -44,7 +46,7 @@ function serve() {
 function benchInit(cfg) {
   const STEP = 1000 / 60;
   const rng = (seed) => { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
-  const B = window.__bench = { cfg, bots: [], probe: [], cost: [], frameT: [], measuring: false, switches: [], net: { sent: 0, dropped: 0, delivered: 0, fires: 0, bytes: 0, maxBytes: 0, latSum: 0 } };
+  const B = window.__bench = { cfg, bots: [], probe: [], cost: [], frameT: [], world: [], measuring: false, switches: [], net: { sent: 0, dropped: 0, delivered: 0, fires: 0, bytes: 0, maxBytes: 0, latSum: 0 } };
   if (cfg.netOpt && Object.keys(cfg.netOpt).length) {
     document.addEventListener('DOMContentLoaded', () => { // tuning: options for every replay the game makes
       const N = window.FlappyNet; if (!N) return;
@@ -64,7 +66,7 @@ function benchInit(cfg) {
     if (cb.name !== 'frame') { cb(t); return; }
     B.now = t;
     const a = performance.now(); cb(t);
-    if (B.measuring) { B.cost.push(performance.now() - a); B.frameT.push(t); }
+    if (B.measuring) { B.cost.push(performance.now() - a); B.frameT.push(t); const lf = window.FlappyLab.lastFrame(); B.world.push([t, lf.id, lf.pipe]); }
   });
   window.__raceProbe = (kind, peer, x, y, at) => {
     if (!B.measuring) return;
@@ -239,7 +241,18 @@ function analyse(data, kinds, label) {
     stallPct: r2((stalls / Math.max(1, n)) * 100), longestStallMs: Math.round(longest),
     frameMs: r2(mean(cost)), frameMsP95: r2(pct(cost, 0.95)), frameMsP99: r2(pct(cost, 0.99)), longFrames: iv.filter((v) => v > 25).length, fps: r2(frameT.length / secs),
   };
-  if (kinds.includes(2)) Object.assign(out, { camStallPct: r2((camStalls / Math.max(1, camN)) * 100), camJumps, camErrMean: r2(mean(camJ)) });
+  if (kinds.includes(2)) {
+    Object.assign(out, { camStallPct: r2((camStalls / Math.max(1, camN)) * 100), camJumps, camErrMean: r2(mean(camJ)) });
+    const camAt = new Map(); for (const [t, kind, , , , at] of probe) if (kind === 2) camAt.set(t, at);
+    let wj = 0, wmax = 0, prev = null;
+    for (const [t, id, px] of data.world || []) {
+      const at = camAt.get(t); if (at === undefined || px === null || nearSwitch(t)) { prev = null; continue; }
+      const v = px - CX + at;
+      if (prev && prev.id === id) { const dv = Math.abs(v - prev.v); wmax = Math.max(wmax, dv); if (dv > 0.5) wj++; }
+      prev = { id, v };
+    }
+    Object.assign(out, { worldJumps: wj, worldStepMax: r2(wmax) });
+  }
   const sent = bots.reduce((a, b) => a + b.sent, 0), bytes = bots.reduce((a, b) => a + b.bytes, 0), up = Math.max(1, data.botSecs);
   Object.assign(out, { netLatencyMean: Math.round(data.net.latSum / Math.max(1, data.net.delivered)), lagOverNetwork: Math.round(mean(lag) - data.net.latSum / Math.max(1, data.net.delivered)), proto: data.proto, sendsPerSecPerBot: r2(sent / bots.length / up), bytesPerSecPerBot: Math.round(bytes / bots.length / up), maxMsgBytes: data.net.maxBytes, delivered: data.net.delivered, dropped: data.net.dropped, replay: data.replay || null });
   return out;
@@ -293,7 +306,7 @@ async function scenario(browser, url, view) {
   const data = await page.evaluate(() => {
     const B = window.__bench; B.measuring = false;
     const rs = window.FlappyLab.race();
-    return { probe: B.probe, cost: B.cost, frameT: B.frameT, switches: B.switches, net: B.net, proto: B.proto, botSecs: (performance.now() - Math.min(...B.bots.map((b) => b.startT))) / 1000,
+    return { probe: B.probe, cost: B.cost, frameT: B.frameT, world: B.world, switches: B.switches, net: B.net, proto: B.proto, botSecs: (performance.now() - Math.min(...B.bots.map((b) => b.startT))) / 1000,
       bots: B.bots.map((b) => ({ truth: b.truth, deadAt: b.deadAt, sent: b.sent, bytes: b.bytes })), replay: rs && rs.net ? rs.net : null, mode: window.FlappyLab.mode() };
   });
   data.proto = proto;
@@ -318,7 +331,7 @@ async function scenario(browser, url, view) {
     results.push(r);
     console.log('\n' + r.view + ' (bots speak v' + r.proto + ')');
     const show = (o) => console.log('  path error ' + o.pathErrMean + ' px avg, ' + o.pathErrP95 + ' p95, ' + o.pathErrMax + ' max · lag ' + o.lagMean + ' ms avg, ' + o.lagP95 + ' p95 · jumps ' + o.jumpsY + ' off-path + ' + o.jumpsX + ' along (' + o.jumpsPerMin + '/min) · stalls ' + o.stallPct + '% (longest ' + o.longestStallMs + ' ms) · samples ' + o.samples + (o.notYetThere ? ' (+' + o.notYetThere + ' drawn past where the bot was)' : ''));
-    if (r.watched) { console.log(' watched flier:'); show(r.watched); console.log('  camera: stalls ' + r.watched.camStallPct + '% · jumps ' + r.watched.camJumps + ' · avg step error ' + r.watched.camErrMean + ' px'); console.log(' others:'); show(r.others); } else show(r);
+    if (r.watched) { console.log(' watched flier:'); show(r.watched); console.log('  camera: stalls ' + r.watched.camStallPct + '% · jumps ' + r.watched.camJumps + ' · avg step error ' + r.watched.camErrMean + ' px · pipes vs camera: ' + r.watched.worldJumps + ' jumps (largest ' + r.watched.worldStepMax + ' px)'); console.log(' others:'); show(r.others); } else show(r);
     console.log('  frame ' + r.frameMs + ' ms avg, ' + r.frameMsP95 + ' p95, ' + r.frameMsP99 + ' p99 · ' + r.longFrames + ' long frames · ' + r.fps + ' fps');
     console.log('  lag beyond the network itself: ' + r.lagOverNetwork + ' ms (network delivery ' + r.netLatencyMean + ' ms avg)');
     console.log('  network: ' + r.sendsPerSecPerBot + ' updates/s per bot, ' + r.bytesPerSecPerBot + ' B/s per bot, biggest message ' + r.maxMsgBytes + ' B · ' + r.delivered + ' delivered, ' + r.dropped + ' dropped' + (r.replay ? ' · replay ' + JSON.stringify(r.replay) : ''));
