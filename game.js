@@ -3475,7 +3475,7 @@
   // ---------------------------------------------------------------- public race transport (outside claude.ai)
   // No accounts and no sign-in: race status goes through a free public MQTT broker (a tiny message relay).
   // It offers the same small API the Race code uses from claude.ai's room: presence, peers, onPeers, join, leave.
-  // Only nicknames, character ids, positions and scores are sent.
+  // Only nicknames, character ids, positions (with flap timings) and scores are sent.
   const MQTT_LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js';
   const MQTT_NS = 'flappyfellas-q7x2/v1/';
   function loadScript(src) {
@@ -3785,6 +3785,7 @@
       for (let i = 0; i < R.repList.length; i++) R.repList[i].advance(t);
     }
     const repOf = (p) => { const rp = R.reps.get(p.peer); return rp && rp.rid === p.rid && rp.live ? rp : null; };
+    function playerOf(peer) { for (let i = 0; i < R.players.length; i++) if (R.players[i].peer === peer) return R.players[i]; return null; }
     const FO = { still: false, flap: 0, wing: 0 }; // drawFlier options, reused: nothing allocated per frame
     // a replayed opponent, drawn where they are on the course relative to `vd` (the course distance at the flier column)
     function drawReplay(p, rp, vd, kind) {
@@ -3932,7 +3933,7 @@
     }
     // the watched flier now: from their replay (v3) or their trail of positions (v2)
     function curOf(w, T) {
-      const p = R.players.find((q) => q.peer === w.follow), rp = p && p.rid === w.race.id ? repOf(p) : null;
+      const p = playerOf(w.follow), rp = p && p.rid === w.race.id ? repOf(p) : null;
       w.rep = rp;
       if (!rp) return sampleAt(w.follow, T);
       const d = rp.disp, c = w.rc;
@@ -3946,7 +3947,8 @@
       advanceAll();
       const T = now() - WATCH_DELAY;
       let cur = curOf(w, T);
-      if (!cur || !R.players.some((p) => p.peer === w.follow && p.rid === w.race.id)) { // they left the room
+      const fp = playerOf(w.follow);
+      if (!cur || !fp || fp.rid !== w.race.id) { // they left the room
         if (!watchSwitch(1, true)) { stopWatch(true); return 1; }
         cur = curOf(w, T); if (!cur) return w.al;
       }
@@ -4022,7 +4024,7 @@
         drawTag(p.nick, x, sp.y - 48, 'racer', 0.92);
       }
       // the one being watched, solid, with a gold name; after a crash they tumble out of view
-      const f = R.players.find((p) => p.peer === w.follow); if (!f) return;
+      const f = playerOf(w.follow); if (!f) return;
       const cur = w.cur, out = cur.st === 'out', since = out ? (now() - w.outAt) / 1000 : 0;
       const alpha = out ? clamp(1 - since / 1.3, 0, 1) : 1;
       if (alpha <= 0) return;

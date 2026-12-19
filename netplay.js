@@ -28,7 +28,7 @@
   const WINDOW = 180;    // flap history in each update, in ticks (3 s): rides out coalesced and dropped updates and short freezes
   const EVERY = 2;       // send every 2nd tick (30 a second), and right after a flap
   const LEAD = 1.5;      // ticks kept in hand on top of the jitter estimate (1 to draw between steps, 0.5 slack)
-  const PCT = 0.95;      // the delay covers this share of recent updates; later ones are bridged by prediction
+  const PCT = 0.85;      // the delay covers this share of recent updates; later ones are bridged by prediction
   const EXTRAP = 42;     // when updates run late: predict at most this many ticks past the newest known one, then wait
   const SPAN = 3000;     // ms of updates the jitter estimate looks back over
   const SNAP = 150;      // more than this many ticks behind (2.5 s): jump instead of fast-forwarding
@@ -89,6 +89,14 @@
       for (let j = 0; j < keys.length; j++) d[keys[j]] = o[keys[j]];
     }
     dl.length = sl.length;
+  }
+  // engine.js's reflex pilot without its per-call closure (it runs every frame while a guess is shown)
+  function reflex(s) {
+    let p = null;
+    for (let i = 0; i < s.pipes.length; i++) { const q = s.pipes[i]; if (q.x + C.pipeWidth >= C.x - C.radius) { p = q; break; } }
+    let target = 300;
+    if (p && p.x - C.x < 260) target = E.gapCenter(p, s.tick + Math.min(Math.max(0, (p.x + C.pipeWidth / 2 - C.x) / s.speed), 40)) + 4;
+    return s.y > target + 6 && s.vy > -1.5;
   }
   function copyState(d, o) {
     for (let j = 0; j < SCAL.length; j++) d[SCAL[j]] = o[SCAL[j]];
@@ -157,7 +165,7 @@
       if (eng.tick < m && !eng.dead && eng.tick < endK) {
         if (!xs) xs = copyState(E.create(seed), eng);
         if (xsFrom !== eng.tick || xs.tick > m) { copyState(xs, eng); xsFrom = eng.tick; }
-        while (xs.tick < m && !xs.dead) E.step(xs, E.reflex(xs));
+        while (xs.tick < m && !xs.dead) E.step(xs, reflex(xs));
       }
     }
     function raw() {
@@ -173,21 +181,24 @@
       rawOut = (eng.dead && P >= eng.tick) || P >= endK;
     }
     let view = null;
-    // a change to what is shown (a correction, a resync) blends in instead of jumping
+    // a change to what is shown (a correction, a resync) blends in instead of jumping; after a long gap
+    // (more than ~a third of a second of course) it is a clean cut: sliding there would only look stranger
     function withBlend(fn) {
       if (!disp.live || P !== P) { fn(); return; }
       raw(); const y0 = rawY, d0 = rawD;
       fn();
       if (P < eng.tick - 1) P = eng.tick - 1;
       stepTo(Math.floor(P) + 1);
-      raw(); errY += y0 - rawY; errD += d0 - rawD;
+      raw();
+      if (Math.abs(errD + d0 - rawD) > 60) { errY = errD = 0; return; }
+      errY += y0 - rawY; errD += d0 - rawD;
     }
     // pick the flight up from a reported state: the course up to tick k with the flier parked out of harm's way
     function reseed(u) {
       if (!eng || eng.tick > u.k) { eng = E.create(seed); eng.events = null; }
       eng.dead = false; eng.deathCause = null; eng.deathTick = -1;
       while (eng.tick < u.k) { eng.y = C.ceiling; eng.vy = -1; eng.invuln = 1e9; E.step(eng, false); }
-      eng.y = eng.py = u.y; eng.vy = u.vy; eng.shield = u.sh; eng.invuln = u.iv; eng.score = u.sc;
+      eng.y = u.y; eng.py = u.y - u.vy; eng.vy = u.vy; eng.shield = u.sh; eng.invuln = u.iv; eng.score = u.sc;
       fh = ft = 0; kc = u.k;
       if (u.f.length) lastFlap = u.fb + u.f[u.f.length - 1];
       stats.reseeds++;
@@ -230,16 +241,16 @@
       advance(t) {
         if (!eng) return disp;
         const dt = lastT === lastT ? clamp(t - lastT, 0, 250) : 0; lastT = t;
-        const target = t / STEP - G - LEAD;
+        let lim = kc - 1 + extrap;                     // as far as the view may go: a little past the newest known tick,
+        if (eng.dead) lim = Math.min(lim, eng.tick);   // and never past the crash or the moment they left
+        if (endK < Infinity) lim = Math.min(lim, endK);
+        const target = Math.min(lim, t / STEP - G - lead);
         if (P !== P) P = Math.max(target, eng.tick - 1);
         let err = target - P;
         if (err > SNAP) { withBlend(() => { P = target; }); err = 0; stats.snaps++; }
         let rate = 1 + clamp(err / 30, -0.25, 0.75);  // drift gently toward the target: never a visible jump
         if (P > kc - 1) rate = Math.min(rate, 0.8);  // running ahead of what we know: ease off
         P += (rate * dt) / STEP;
-        let lim = kc - 1 + extrap;
-        if (eng.dead) lim = Math.min(lim, eng.tick);
-        if (endK < Infinity) lim = Math.min(lim, endK);
         if (P >= lim) { P = lim; if (!rawOut) stats.holdFrames++; }
         if (P < eng.tick - 1) P = eng.tick - 1;
         stepTo(Math.floor(P) + 1);
@@ -248,7 +259,8 @@
         if (Math.abs(errY) < 0.01) errY = 0;
         if (Math.abs(errD) < 0.01) errD = 0;
         disp.live = true; disp.y = rawY + errY; disp.d = rawD + errD; disp.dRaw = rawD; disp.vy = rawVy; disp.tick = P; disp.al = rawAl; disp.ex = rawEx;
-        disp.shield = eng.shield; disp.score = eng.score; disp.flap = Math.pow(0.82, Math.max(0, P - lastFlap));
+        const lf = rawEx && xs.flapTicks.length ? xs.flapTicks[xs.flapTicks.length - 1] : lastFlap; // a guessed flap beats the wings too
+        disp.shield = eng.shield; disp.score = eng.score; disp.flap = Math.pow(0.82, Math.max(0, P - lf));
         if (rawOut && !disp.out) disp.outAt = t;
         disp.out = rawOut; disp.delay = (kc - P) * STEP;
         stats.frames++; if (rawEx > 0) stats.extrapFrames++;
@@ -257,5 +269,5 @@
     };
   }
 
-  return { V, WINDOW, EVERY, EXTRAP, STEP, sender, read, replay };
+  return { V, WINDOW, EVERY, EXTRAP, PCT, STEP, sender, read, replay, reflex };
 });

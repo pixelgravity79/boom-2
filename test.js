@@ -436,6 +436,154 @@ test('quips cover every outcome', () => {
   assert.match(P.quip(runOf({ flaps: 0 }), s, {}, 0), /floor|flapping|Gravity/);
 });
 
+// ------------------------------------------------------------------ race netcode (netplay.js): protocol v3 and replays
+const N = require('./netplay');
+const STEP = 1000 / 60;
+/** One racer flying a seed and publishing like the game: the true heights by tick, and every update with its send time. */
+function raceFlight(seed, ticks, pilot) {
+  const s = E.create(seed); s.events = null; s.y = s.py = 300;
+  const snd = N.sender(); snd.start(s.y);
+  const ys = [s.y], sent = [];
+  for (let i = 0; i < ticks && !s.dead; i++) {
+    E.step(s, pilot ? pilot(s) : E.policy(s));
+    ys.push(s.y);
+    const patch = s.dead ? snd.final(s) : snd.patch(s);
+    if (patch) sent.push({ t: s.tick * STEP, pr: JSON.parse(JSON.stringify(Object.assign({ ff: 1, v: N.V }, patch))) });
+  }
+  return { s, ys, sent };
+}
+/** Deliver a flight's updates over a network (latency, jitter, drops, freezes, coalescing) to a replay drawn at 60 fps. */
+function spectate(f, seed, net = {}) {
+  let r = 12345; const rnd = () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const msgs = []; let last = 0;
+  f.sent.forEach((m, i) => {
+    const final = i === f.sent.length - 1; // presence is state: the last word always gets through in the end
+    if (m.t < (net.from || 0) || (!final && ((net.gap && m.t > net.gap[0] && m.t < net.gap[1]) || rnd() < (net.drop || 0)))) return;
+    let at = m.t + (net.lat || 0) + rnd() * (net.jitter || 0);
+    if (net.freeze && m.t > net.freeze[0] && m.t < net.freeze[1]) at = Math.max(at, net.freeze[1] + (net.lat || 0));
+    at = Math.max(at, last); last = at; msgs.push({ at, pr: m.pr });
+    if (net.dup) msgs.push({ at: at + 3, pr: m.pr }, { at: at + 4, pr: (msgs[msgs.length - 3] || msgs[0]).pr }); // a second copy, and an older one
+  });
+  msgs.sort((a, b) => a.at - b.at);
+  const rp = N.replay(seed), frames = [];
+  let mi = 0;
+  for (let t = 0; t < f.sent[f.sent.length - 1].t + 3000; t += STEP) {
+    let newest = null;
+    while (mi < msgs.length && msgs[mi].at <= t) { newest = msgs[mi++]; if (!net.coalesce) rp.ingest(N.read(newest.pr), t); }
+    if (newest && net.coalesce) rp.ingest(N.read(newest.pr), t); // the platform hands over only the newest
+    const d = rp.advance(t);
+    if (d.live) frames.push({ tick: d.tick, y: d.y, ex: d.ex, out: d.out, delay: d.delay });
+  }
+  // how far the drawn height is from the real one (frames drawn from known flaps), and how the view moved
+  let maxErr = 0, back = false, maxStep = 0;
+  frames.forEach((fr, i) => {
+    if (i && fr.tick < frames[i - 1].tick - 1e-9) back = true;
+    if (i) maxStep = Math.max(maxStep, Math.abs(fr.y - frames[i - 1].y));
+    const m = Math.floor(fr.tick) + 1, k = fr.tick - (m - 1);
+    if (fr.ex || fr.out || m < 1 || m >= f.ys.length) return;
+    maxErr = Math.max(maxErr, Math.abs(f.ys[m - 1] + (f.ys[m] - f.ys[m - 1]) * k - fr.y));
+  });
+  const eng = rp.eng;
+  return { rp, frames, maxErr, back, maxStep, ex: frames.filter((x) => x.ex).length / frames.length, delay: frames.reduce((a, b) => a + b.delay, 0) / frames.length, endTick: eng.tick, endErr: Math.abs(eng.y - f.ys[eng.tick]), dead: eng.dead };
+}
+let RF = null;
+const raceF = () => RF || (RF = raceFlight(77, 4000, (s) => (s.tick < 1500 ? E.policy(s) : false))); // flies 25 s, then crashes
+
+test('race v3 sender: every 2nd tick and right after each flap, each update with the last 3 s of flap ticks', () => {
+  const { s, sent } = raceF();
+  const ticks = sent.map((m) => m.pr.k);
+  for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i] - ticks[i - 1] <= 2, 'gap after tick ' + ticks[i - 1]);
+  for (const t of s.flapTicks) assert.ok(ticks.includes(t + 1), 'no update right after the flap at ' + t);
+  for (const m of sent) {
+    const { k, fb, f } = m.pr;
+    assert.equal(fb, Math.max(0, k - N.WINDOW));
+    assert.deepEqual(f.map((x) => x + fb), s.flapTicks.filter((t) => t >= fb && t < k));
+    assert.ok(N.read(m.pr), 'readable');
+    assert.ok(JSON.stringify(m.pr).length < 300, 'small: ' + JSON.stringify(m.pr).length + ' bytes');
+    for (const key of ['st', 'd', 'y', 'sc', 'sh']) assert.ok(key in m.pr, 'v2 games still get ' + key);
+  }
+  assert.ok(sent.length / (s.tick / 60) <= 36, 'about 30 updates a second, not ' + (sent.length / (s.tick / 60)).toFixed(1));
+  assert.equal(sent[sent.length - 1].pr.st, 'out');
+  assert.equal(sent[sent.length - 1].pr.k, s.deathTick);
+});
+
+test('race v3 read(): older games and malformed records are ignored', () => {
+  const ok = { v: 3, k: 50, fb: 0, f: [0, 20, 49], y0: 300, y: 280.5, vy: -3.2, sh: 0, iv: 0, sc: 1, st: 'fly' };
+  assert.deepEqual(N.read(ok), { k: 50, fb: 0, f: [0, 20, 49], y0: 300, y: 280.5, vy: -3.2, sh: false, iv: 0, sc: 1, st: 'fly' });
+  assert.equal(N.read({ ff: 1, v: 2, d: 10, y: 300 }), null, 'v2');
+  assert.equal(N.read({ ff: 1, d: 10, y: 300 }), null, 'no version');
+  for (const bad of [{ f: [20, 0] }, { f: [0, 0] }, { f: [50] }, { f: [1.5] }, { f: ['3'] }, { f: 'x' }, { fb: 60 }, { k: -1 }, { k: 1.5 }, { f: new Array(700).fill(0).map((_, i) => i) }])
+    assert.equal(N.read(Object.assign({}, ok, bad)), null, JSON.stringify(bad).slice(0, 40));
+  assert.equal(N.read(Object.assign({}, ok, { y: 'x', vy: NaN })).y, 300, 'bad numbers fall back to defaults');
+});
+
+test('race replay on a steady link: the same heights tick for tick, the same crash, a buffer of ~2 ticks', () => {
+  const f = raceF(), w = spectate(f, 77, { lat: 100 });
+  assert.equal(w.maxErr, 0, 'drawn height differs from the real flight by ' + w.maxErr);
+  assert.ok(!w.back, 'the view went backwards');
+  assert.ok(w.dead && w.endTick === f.s.deathTick, 'crashes at the same tick: ' + w.endTick + ' vs ' + f.s.deathTick);
+  assert.ok(w.frames[w.frames.length - 1].out, 'shown as out');
+  assert.equal(w.ex, 0, 'no guessing needed');
+  assert.ok(w.delay < 50, 'buffer ' + w.delay.toFixed(0) + ' ms');
+  assert.deepEqual([w.rp.stats.reseeds, w.rp.stats.corrections], [0, 0]);
+});
+
+test('race replay: jitter deepens the buffer instead of breaking the flight', () => {
+  const f = raceF(), steady = spectate(f, 77, { lat: 100 }), w = spectate(f, 77, { lat: 60, jitter: 240 });
+  assert.equal(w.maxErr, 0, 'drawn height off by ' + w.maxErr);
+  assert.ok(!w.back);
+  assert.ok(w.delay > steady.delay + 20, 'buffer ' + w.delay.toFixed(0) + ' ms vs ' + steady.delay.toFixed(0) + ' on a steady link');
+  assert.ok(w.ex < 0.1, 'guessed ' + (w.ex * 100).toFixed(1) + '% of frames');
+  assert.ok(w.dead && w.endTick === f.s.deathTick);
+});
+
+test('race replay: dropped and coalesced updates lose nothing (each carries 3 s of flaps)', () => {
+  const f = raceF(), w = spectate(f, 77, { lat: 80, jitter: 60, drop: 0.3, coalesce: true });
+  assert.deepEqual([w.rp.stats.reseeds, w.rp.stats.corrections], [0, 0], 'nothing had to be patched up');
+  assert.ok(w.dead && w.endTick === f.s.deathTick && w.endErr === 0, 'same flight to the same crash');
+  assert.ok(!w.back);
+});
+
+test('race replay: a late joiner picks the flight up mid-race, then follows it exactly', () => {
+  const f = raceF(), w = spectate(f, 77, { lat: 100, from: 5000 });
+  assert.equal(w.rp.stats.reseeds, 1);
+  assert.ok(w.maxErr < 0.05, 'off by ' + w.maxErr);
+  assert.ok(w.dead && w.endTick === f.s.deathTick);
+});
+
+test('race replay: after a gap longer than the flap window it resyncs from the reported state', () => {
+  const f = raceF(), w = spectate(f, 77, { lat: 100, gap: [6000, 10000] });
+  assert.equal(w.rp.stats.reseeds, 1);
+  assert.ok(w.maxErr < 0.05, 'off by ' + w.maxErr);
+  assert.ok(w.dead && w.endTick === f.s.deathTick);
+});
+
+test('race replay: through a freeze it guesses ahead for at most ~0.7 s, waits, then blends back without a jump', () => {
+  const f = raceF(), w = spectate(f, 77, { lat: 100, freeze: [8000, 10000] });
+  assert.ok(Math.max(...w.frames.map((x) => x.ex)) <= N.EXTRAP + 1, 'guessed too far ahead');
+  assert.ok(w.rp.stats.holdFrames > 30, 'waits once the guess runs out');
+  assert.ok(w.maxStep < 20, 'largest move in one frame ' + w.maxStep.toFixed(1) + ' px');
+  assert.equal(w.maxErr, 0, 'exact again afterwards');
+  assert.ok(w.dead && w.endTick === f.s.deathTick);
+});
+
+test('race replay: duplicate and out-of-order updates (two brokers) are ignored', () => {
+  const f = raceF(), w = spectate(f, 77, { lat: 100, jitter: 20, dup: true });
+  assert.ok(w.rp.stats.stale > 100);
+  assert.equal(w.maxErr, 0);
+  assert.equal(w.rp.stats.corrections, 0);
+  assert.ok(w.dead && w.endTick === f.s.deathTick);
+});
+
+test('race replay: a drifted replay is corrected from the reported state', () => {
+  const f = raceF(), rp = N.replay(77);
+  const tamper = (pr) => Object.assign({}, pr, { y0: pr.y0 + 2 }); // as if the start height had been misread
+  let t = 0;
+  for (const m of f.sent.slice(0, 200)) { rp.ingest(N.read(tamper(m.pr)), m.t + 100); for (; t < m.t + 100; t += STEP) rp.advance(t); }
+  assert.ok(rp.stats.corrections >= 1, 'corrected');
+  assert.ok(Math.abs(rp.eng.y - f.ys[rp.eng.tick]) < 0.05, 'back on the real flight');
+});
+
 test('the public page is stamped with the current build (run node build.js before committing)', () => {
   const fs = require('fs');
   const B = require('./build');
